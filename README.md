@@ -199,8 +199,16 @@ but the red bar depends on how they're played:
    otherwise let it finish.
 3. Let it **play ~4 s** from the start.
 4. Seek to `duration - 3` and let it **play out** to the end.
-5. Leave it at the end a few seconds, then move on (~16 s per video without ads).
-6. Check the item registered (YouTube's playback and watch-time requests succeeded).
+5. Throughout, **move the mouse** over the player now and then, like a viewer.
+6. Leave it at the end a few seconds, then **click the YouTube logo** to leave (in-app
+   navigation, so the player sends its final report). ~20 s per video without ads.
+7. Check the item registered: YouTube accepted the playback, watch-time and **final** reports.
+
+**History bar investigation (2026-12-02).** With the earlier recipe (no mouse activity, leaving
+via `about:blank`), 46 of 48 replayed videos showed only a ~10% bar. A recorded manual watch
+differed in two ways: recent user activity (`lact` in every ping) and a `final=1` report sent
+when leaving through YouTube's navigation. Each change alone still gave 10%; both together
+gave **100% on 6 of 6** fresh videos, also with an ad blocker installed.
 
 **Ads are the main unknown for speed.** A skippable ad costs ~5 s, and an unskippable one 15–30 s.
 If the target channel has YouTube Premium, there are no ads. **Recommended: enable Premium on the target account before running Rewind Relay.** The ad handling stays in as a fallback.

@@ -26,6 +26,8 @@ export interface BrowserDriver {
   screenshot(): Promise<Buffer>;
   /** A real (trusted) left click at viewport CSS-pixel coordinates. */
   clickAt(x: number, y: number): Promise<void>;
+  /** A real (trusted) mouse move to viewport CSS-pixel coordinates. */
+  mouseMove(x: number, y: number): Promise<void>;
   /** Called for every request once it has finished or failed. Returns an unsubscribe fn. */
   onRequestDone(cb: (r: NetRecord) => void): () => void;
   /** False once the DevTools connection dropped (Chrome crashed or restarted). */
@@ -117,6 +119,10 @@ export async function connect(opts: ConnectOptions = {}): Promise<BrowserDriver>
         throw new Error(`page script error: ${d.exception?.description ?? d.text}`);
       }
       return res.result.value as T;
+    },
+
+    async mouseMove(x, y) {
+      await client.Input.dispatchMouseEvent({ type: 'mouseMoved', x, y });
     },
 
     async clickAt(x, y) {

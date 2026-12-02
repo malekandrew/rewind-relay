@@ -18,6 +18,10 @@ export interface WatchOptions {
   /** Seconds of real playback from the start before seeking. Without it the history bar stays
    *  at ~10% (2026-12-02 test: ~1 s → 10%; ~3–4 s → 100%). */
   introSec?: number;
+  /** Real mouse moves over the player while it plays (default on). */
+  activity?: boolean;
+  /** How to leave the page: 'logo' clicks YouTube's logo (in-app navigation), 'blank' loads about:blank. */
+  exit?: 'logo' | 'blank';
   /** Seek to this many seconds before the end, then let it play out. */
   leadSec?: number;
 }
@@ -51,6 +55,41 @@ async function adStep(b: BrowserDriver, log: Logger): Promise<boolean> {
   return true;
 }
 
+/**
+ * Keep the page "in use" like a viewer would: small real mouse moves over the player every
+ * 1-3 s. YouTube reports the time since the last user activity (`lact`) with every playback
+ * ping; idle sessions got a 10% history bar instead of a full one (2026-12-02 tests).
+ */
+function startActivity(b: BrowserDriver): () => void {
+  let on = true;
+  (async () => {
+    let x = 0;
+    let y = 0;
+    while (on) {
+      try {
+        const r = await b.evaluate<{ x: number; y: number; w: number; h: number } | null>(P.PLAYER_RECT);
+        if (r) {
+          // Wander inside the middle of the player, away from its controls.
+          const tx = r.x + r.w * (0.25 + Math.random() * 0.5);
+          const ty = r.y + r.h * (0.2 + Math.random() * 0.4);
+          if (!x) [x, y] = [tx, ty];
+          for (let i = 1; i <= 4 && on; i++) {
+            await b.mouseMove(Math.round(x + ((tx - x) * i) / 4), Math.round(y + ((ty - y) * i) / 4));
+            await sleep(30 + Math.random() * 40);
+          }
+          [x, y] = [tx, ty];
+        }
+      } catch {
+        /* page navigating; try again shortly */
+      }
+      await sleep(1000 + Math.random() * 2000);
+    }
+  })();
+  return () => {
+    on = false;
+  };
+}
+
 export async function replayWatch(
   b: BrowserDriver,
   videoId: string,
@@ -64,10 +103,13 @@ export async function replayWatch(
     liveMs = 15_000,
     introSec = 4,
     leadSec = 3,
+    activity = true,
+    exit = 'logo',
   } = opts;
   const t0 = Date.now();
   const records: NetRecord[] = [];
   const off = b.onRequestDone((r) => records.push(r));
+  let stopActivity = () => {};
   const result = (status: HandlerResult['status'], reason?: string, extra: object = {}): HandlerResult => ({
     status,
     ...(reason ? { reason } : {}),
@@ -78,6 +120,7 @@ export async function replayWatch(
   try {
     log(`open ${watchUrl(videoId)}`);
     await b.navigate(watchUrl(videoId));
+    if (activity) stopActivity = startActivity(b);
 
     const challenge = await b.evaluate<string | null>(P.CHALLENGE);
     if (challenge) return result('failed', `blocked: ${challenge}`);
@@ -188,6 +231,15 @@ export async function replayWatch(
     await sleep(settleMs);
 
     // Leaving the page flushes any last pings, and stops autoplay for good.
+    stopActivity();
+    // Leave the way a viewer would: through YouTube's own navigation (logo → home), which makes
+    // the player send its last report (`final=1`). Fall back to about:blank.
+    const logo = exit === 'logo' ? await b.evaluate<{ x: number; y: number } | null>(P.LOGO_POS) : null;
+    if (logo) {
+      await b.clickAt(logo.x, logo.y);
+      await sleep(2_500);
+      log('left via the YouTube logo');
+    }
     await b.navigate('about:blank', 10_000).catch(() => undefined);
     await sleep(1_000);
 
@@ -198,6 +250,7 @@ export async function replayWatch(
   } catch (e) {
     return result('failed', (e as Error).message);
   } finally {
+    stopActivity();
     off();
   }
 }

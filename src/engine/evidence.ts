@@ -65,16 +65,31 @@ export function collectWatchEvidence(videoId: string, records: NetRecord[]): Wat
   return ev;
 }
 
+/** A `final=1` watchtime ping sent with the player at the end of the video. */
+export function finalAtEnd(ev: WatchEvidence): boolean {
+  return ev.watchtime.some((h) => {
+    if (!h.ok || h.params?.final !== '1') return false;
+    const cmt = Number(h.params.cmt);
+    const len = Number(h.params.len);
+    return Number.isFinite(cmt) && Number.isFinite(len) && len > 0 && cmt >= len - 1.5;
+  });
+}
+
 /**
- * A watch counts as registered when YouTube accepted both a playback ping (the view / history
- * entry) and at least one watchtime ping (what fills the red progress bar).
+ * A watch counts as registered when YouTube accepted a playback ping (the history entry),
+ * watchtime pings, and the player's final report with the video at its end. Without that
+ * final report the history shows only a ~10% bar (2026-12-02: 0 of ~50 idle replays had it;
+ * 5 of 5 with mouse activity + leaving via the logo had it, all with full bars).
  */
 export function watchRegistered(ev: WatchEvidence): { ok: boolean; why: string } {
   const pb = ev.playback.some((h) => h.ok);
   const wt = ev.watchtime.some((h) => h.ok);
-  if (pb && wt) return { ok: true, why: 'playback + watchtime accepted' };
-  const missing = [!pb && 'playback', !wt && 'watchtime'].filter(Boolean).join(' + ');
-  return { ok: false, why: `no accepted ${missing} ping for ${ev.videoId}` };
+  if (!pb || !wt) {
+    const missing = [!pb && 'playback', !wt && 'watchtime'].filter(Boolean).join(' + ');
+    return { ok: false, why: `no accepted ${missing} ping for ${ev.videoId}` };
+  }
+  if (!finalAtEnd(ev)) return { ok: false, why: 'no final report at the end (history bar would be partial)' };
+  return { ok: true, why: 'playback + watchtime + final report at the end' };
 }
 
 /** Normalize a query the way the planner dedupes them (PLAN §4): lowercase, spaces collapsed. */

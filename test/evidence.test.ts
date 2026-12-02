@@ -26,6 +26,8 @@ const VID = 'aaaaaaaaaaa';
 const OTHER = 'bbbbbbbbbbb';
 const pb = (id: string, s?: number) => rec(`https://www.youtube.com/api/stats/playback?ns=yt&docid=${id}&cpn=x`, s);
 const wt = (id: string, s?: number) => rec(`https://www.youtube.com/api/stats/watchtime?ns=yt&docid=${id}&st=0&et=1`, s);
+const fin = (id: string, cmt = 100, s?: number) =>
+  rec(`https://www.youtube.com/api/stats/watchtime?ns=yt&docid=${id}&st=${cmt}&et=${cmt}&cmt=${cmt}&len=100&state=paused&final=1`, s);
 
 describe('classifyStats', () => {
   it('recognises playback and watchtime pings', () => {
@@ -44,13 +46,18 @@ describe('classifyStats', () => {
 });
 
 describe('watch evidence', () => {
-  it('needs both an accepted playback and watchtime ping for the right video', () => {
-    expect(watchRegistered(collectWatchEvidence(VID, [pb(VID), wt(VID)])).ok).toBe(true);
+  it('needs playback, watchtime and a final report at the end, for the right video', () => {
+    expect(watchRegistered(collectWatchEvidence(VID, [pb(VID), wt(VID), fin(VID)])).ok).toBe(true);
     expect(watchRegistered(collectWatchEvidence(VID, [pb(VID)])).why).toMatch(/watchtime/);
-    expect(watchRegistered(collectWatchEvidence(VID, [wt(VID, 500), pb(VID)])).ok).toBe(false);
+    expect(watchRegistered(collectWatchEvidence(VID, [wt(VID, 500), pb(VID), fin(VID, 100, 500)])).ok).toBe(false);
+  });
+  it('a missing final report, or one sent mid-video, means a partial history bar', () => {
+    expect(watchRegistered(collectWatchEvidence(VID, [pb(VID), wt(VID)])).why).toMatch(/final report/);
+    expect(watchRegistered(collectWatchEvidence(VID, [pb(VID), wt(VID), fin(VID, 40)])).ok).toBe(false);
+    expect(watchRegistered(collectWatchEvidence(VID, [pb(VID), wt(VID), fin(VID, 99)])).ok).toBe(true);
   });
   it('does not count pings for other videos (autoplay, previews)', () => {
-    const ev = collectWatchEvidence(VID, [pb(OTHER), wt(OTHER), pb(VID)]);
+    const ev = collectWatchEvidence(VID, [pb(OTHER), wt(OTHER), fin(OTHER), pb(VID)]);
     expect(watchRegistered(ev).ok).toBe(false);
     expect(ev.otherDocids).toEqual([OTHER]);
   });

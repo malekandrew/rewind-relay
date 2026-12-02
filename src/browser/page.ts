@@ -95,6 +95,22 @@ export const AD_STATE = `(() => {
   return { showing, skip };
 })()`;
 
+/** Centre of the YouTube logo in the top bar (to leave through YouTube's own navigation). */
+export const LOGO_POS = `(() => {
+  const a = document.querySelector('ytd-topbar-logo-renderer a#logo, a#logo');
+  if (!a) return null;
+  const r = a.getBoundingClientRect();
+  return r.width > 0 ? { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) } : null;
+})()`;
+
+/** The player's box in viewport CSS pixels, or null. */
+export const PLAYER_RECT = `(() => {
+  const p = document.querySelector('#movie_player');
+  if (!p) return null;
+  const r = p.getBoundingClientRect();
+  return r.width > 0 ? { x: r.left, y: r.top, w: r.width, h: r.height } : null;
+})()`;
+
 export interface VideoState {
   present: boolean;
   duration: number | null;

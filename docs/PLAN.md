@@ -185,12 +185,17 @@ most the item in progress, and that item is retried on resume.
    one, otherwise wait. (With Premium, this never happens.)
 5. Live streams or videos with infinite duration: open for a short time only, then mark `done`
    with a note. To be refined after testing.
-6. **Play the first ~4 s for real**, then **seek to `duration - 3` and let it play out.** Seeking
-   to `duration - 1` after ~1 s of play registers the watch but leaves the history bar at ~10%;
-   ~4 s + the last ~3 s gives a full bar (`docs/M0.md`). Both numbers are settings.
-7. Wait for the real end (the ad shares the `<video>`, so a stale `ended` must be ignored), then
-   leave the player sitting at the end ~5 s; don't pause it.
-8. Collect the evidence (§6.4) → `done`, or `failed` if the evidence is missing.
+6. **Play the first ~4 s for real**, then **seek to `duration - 3` and let it play out.**
+7. **Act like a viewer the whole time:** small real mouse moves over the player every 1–3 s
+   (DevTools Input domain). YouTube reports the time since the last user activity (`lact`)
+   with every ping.
+8. Wait for the real end (ads share the `<video>`, so a stale `ended` must be ignored; a
+   post-roll ad after the end counts as ended), leave the player at the end ~5 s, then
+   **leave through YouTube's own navigation** (a real click on the logo → home). That makes
+   the player send its last report (`final=1`).
+   Without both 7 and 8 the video is in history but with a **~10% bar** (investigation
+   2026-12-02, `docs/M1.md`). Activity alone or logo-exit alone was not enough.
+9. Collect the evidence (§6.4) → `done`, or `failed` if the evidence is missing.
 
 ### 6.3 Search and post handlers
 
@@ -202,7 +207,7 @@ most the item in progress, and that item is retried on resume.
 
 | Level | How | When |
 |---|---|---|
-| **Per item** | Watch Chrome's network traffic and require YouTube's **playback/watch-time reporting requests** (`/api/stats/playback`, `/api/stats/watchtime`) to succeed. For searches, require the search request to succeed. Save which requests were seen as `evidence_json`. | Every item |
+| **Per item** | Watch Chrome's network traffic and require YouTube's **playback/watch-time reporting requests** (`/api/stats/playback`, `/api/stats/watchtime`) to succeed, including the **final** watchtime report (`final=1`) with the player at the end, which is what gives a full history bar. For searches, require the search request to succeed. Save which requests were seen as `evidence_json`. | Every item |
 | **Spot check** | Open `/feed/history` and confirm the last few replayed video IDs are there. | Every ~25 items, plus at the start |
 | **Manual** | The dashboard links straight to My Activity for a human check. | Whenever you like |
 

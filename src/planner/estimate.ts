@@ -4,7 +4,7 @@ import type { Settings } from '../settings.js';
 
 /** Seconds one item takes in the browser, without ads. Measured in M0. */
 export function secondsPerItem(kind: string, s: Settings): number {
-  if (kind === 'watch') return 3 + s.introSec + s.leadSec + s.settleSec + 1; // load, play, outro, settle, about:blank
+  if (kind === 'watch') return 3 + s.introSec + s.leadSec + s.settleSec + 4; // load, play, outro, settle, leave via logo
   return 5; // search / post: load + checks
 }
 

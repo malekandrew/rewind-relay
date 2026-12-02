@@ -14,7 +14,7 @@ const USAGE = `usage: rr <command> [args]
 
   status                     Chrome version and whether DevTools is reachable
   whoami                     open YouTube and show the signed-in identity (ytcfg)
-  replay-one <videoId|url> [--intro s] [--lead s]
+  replay-one <videoId|url> [--intro s] [--lead s] [--no-activity] [--exit logo|blank]
                              replay one watch: play the first --intro s (default 4), seek to
                              --lead s before the end (default 3), play out, check it registered
   search-one "<query>"       replay one search and check it loaded signed in
@@ -67,10 +67,25 @@ async function main(argv: string[]): Promise<number> {
       };
       const introSec = num('--intro');
       const leadSec = num('--lead');
+      const noActivity = args.indexOf('--no-activity');
+      if (noActivity >= 0) args.splice(noActivity, 1);
+      const exitArg = (() => {
+        const i = args.indexOf('--exit');
+        if (i < 0) return undefined;
+        const v = args[i + 1];
+        if (v !== 'logo' && v !== 'blank') throw new Error('--exit needs logo or blank');
+        args.splice(i, 2);
+        return v;
+      })();
       const id = args[0] ? parseVideoId(args[0]) : null;
       if (!id) throw new Error('replay-one needs a video ID or YouTube URL');
       const r = await withBrowser((b) =>
-        replayWatch(b, id, log, { ...(introSec !== undefined && { introSec }), ...(leadSec !== undefined && { leadSec }) }),
+        replayWatch(b, id, log, {
+          ...(introSec !== undefined && { introSec }),
+          ...(leadSec !== undefined && { leadSec }),
+          ...(noActivity >= 0 && { activity: false }),
+          ...(exitArg && { exit: exitArg }),
+        }),
       );
       out(r);
       return r.status === 'failed' ? 1 : 0;
