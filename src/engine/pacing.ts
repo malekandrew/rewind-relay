@@ -40,6 +40,6 @@ export function msUntilQuietEnds(s: Settings, d: Date): number {
  * and that's at the cap, wait until the oldest of them leaves the window.
  */
 export function capWaitMs(count: number, cap: number, oldestIso: string | undefined, windowMs: number, now: Date): number {
-  if (count < cap || !oldestIso) return 0;
+  if (cap <= 0 || count < cap || !oldestIso) return 0; // 0 = no cap
   return Math.max(1_000, Date.parse(oldestIso) + windowMs - now.getTime());
 }

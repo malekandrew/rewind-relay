@@ -9,14 +9,14 @@ export const Settings = z.object({
   includePosts: z.boolean().default(false),
   order: z.enum(['merged', 'separate']).default('merged'),
 
-  // Pacing
-  delayMinSec: z.number().min(0).default(2),
-  delayMaxSec: z.number().min(0).default(6),
-  hourlyCap: z.number().int().min(1).default(200),
-  dailyCap: z.number().int().min(1).default(2500),
+  // Pacing. Defaults = the "fast" preset. Caps and breakEvery: 0 = no limit.
+  delayMinSec: z.number().min(0).default(0),
+  delayMaxSec: z.number().min(0).default(1),
+  hourlyCap: z.number().int().min(0).default(300),
+  dailyCap: z.number().int().min(0).default(6000),
   /** Local hours [start, end) when nothing runs, e.g. [1, 7]. Null = run around the clock. */
   quietHours: z.tuple([z.number().int().min(0).max(23), z.number().int().min(0).max(23)]).nullable().default(null),
-  breakEvery: z.number().int().min(0).default(100),
+  breakEvery: z.number().int().min(0).default(200),
   breakMinSec: z.number().min(0).default(180),
   breakMaxSec: z.number().min(0).default(480),
 
@@ -36,6 +36,15 @@ export type Settings = z.infer<typeof Settings>;
 
 export const defaultSettings = (): Settings => Settings.parse({});
 
+/** Pacing presets: starting points; every value can still be changed on its own. */
+export const PACING_PRESETS = {
+  cautious: { delayMinSec: 2, delayMaxSec: 6, hourlyCap: 200, dailyCap: 2500, breakEvery: 100, breakMinSec: 180, breakMaxSec: 480 },
+  balanced: { delayMinSec: 1, delayMaxSec: 3, hourlyCap: 250, dailyCap: 4000, breakEvery: 100, breakMinSec: 180, breakMaxSec: 480 },
+  fast: { delayMinSec: 0, delayMaxSec: 1, hourlyCap: 300, dailyCap: 6000, breakEvery: 200, breakMinSec: 180, breakMaxSec: 480 },
+  unlimited: { delayMinSec: 0, delayMaxSec: 0, hourlyCap: 0, dailyCap: 0, breakEvery: 0, breakMinSec: 0, breakMaxSec: 0 },
+} satisfies Record<string, Partial<Settings>>;
+export type PacingPreset = keyof typeof PACING_PRESETS;
+
 /** Settings that change which items are replayed (changing them re-plans). */
 export const PLAN_KEYS = ['videos', 'searches', 'includeMusic', 'includePosts', 'order'] as const;
 
@@ -47,6 +56,12 @@ export function parseSettingArgs(args: string[]): Partial<Settings> {
     const m = a.match(/^([A-Za-z]+)=(.*)$/);
     if (!m) throw new Error(`expected key=value, got "${a}"`);
     const [, key, raw] = m as unknown as [string, string, string];
+    if (key === 'preset') {
+      const preset = PACING_PRESETS[raw as PacingPreset];
+      if (!preset) throw new Error(`unknown preset "${raw}". Known: ${Object.keys(PACING_PRESETS).join(', ')}`);
+      Object.assign(patch, preset);
+      continue;
+    }
     if (!(key in shape)) throw new Error(`unknown setting "${key}". Known: ${Object.keys(shape).join(', ')}`);
     let v: unknown = raw;
     if (raw === 'true' || raw === 'false') v = raw === 'true';

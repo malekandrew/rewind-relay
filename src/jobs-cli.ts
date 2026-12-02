@@ -29,7 +29,8 @@ export const JOB_USAGE = `
   import <job> <file.json...> [--since ISO] [--until ISO]
                              add Takeout watch/search history (re-importing a file is a no-op);
                              --since/--until keep only items in that time window
-  settings <job> [key=value...]   show or change settings (toggles re-plan the job)
+  settings <job> [key=value...]   show or change settings (toggles re-plan the job);
+                             preset=cautious|balanced|fast|unlimited sets all pacing values; caps 0 = no limit
   preview <job>              counts per kind/status/skip reason, date range, ETA
   run <job> [--limit N]      replay pending items, oldest first; Ctrl-C / SIGTERM stops cleanly
   entries <job> [--status s] [--kind k] [--limit N]

@@ -262,8 +262,9 @@ describe('pacing', () => {
     expect(capWaitMs(200, 200, '2024-01-01T11:30:00Z', 3_600_000, now)).toBe(30 * 60_000);
   });
   it('estimate respects the daily cap', () => {
-    const st = defaultSettings();
+    const st = Settings.parse({ dailyCap: 2500 });
     expect(estimateSeconds({ watch: 5000 }, st)).toBeGreaterThanOrEqual(2 * 86_400);
+    expect(estimateSeconds({ watch: 5000 }, Settings.parse({ dailyCap: 0, hourlyCap: 0 }))).toBeLessThan(86_400);
   });
 });
 
@@ -276,5 +277,12 @@ describe('settings args', () => {
       quietHours: null,
     });
     expect(() => parseSettingArgs(['nope=1'])).toThrow(/unknown setting/);
+  });
+  it('presets set every pacing value, and single values can follow', () => {
+    expect(parseSettingArgs(['preset=unlimited', 'delayMaxSec=2'])).toMatchObject({ hourlyCap: 0, dailyCap: 0, breakEvery: 0, delayMaxSec: 2 });
+    expect(() => parseSettingArgs(['preset=warp'])).toThrow(/unknown preset/);
+  });
+  it('a cap of 0 means no limit', () => {
+    expect(capWaitMs(10_000, 0, '2024-01-01T11:30:00Z', 3_600_000, new Date('2024-01-01T12:00:00Z'))).toBe(0);
   });
 });

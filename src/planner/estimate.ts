@@ -17,8 +17,8 @@ export function estimateSeconds(pending: Record<string, number>, s: Settings): n
   const breaks = s.breakEvery ? Math.floor(items / s.breakEvery) * ((s.breakMinSec + s.breakMaxSec) / 2) : 0;
   let total = work + delays + breaks;
   // Caps put a floor under it.
-  total = Math.max(total, (items / s.hourlyCap) * 3600);
-  const days = items / s.dailyCap;
+  if (s.hourlyCap > 0) total = Math.max(total, (items / s.hourlyCap) * 3600);
+  const days = s.dailyCap > 0 ? items / s.dailyCap : 0;
   if (days > 1) total = Math.max(total, Math.floor(days) * 86_400);
   // Quiet hours stretch the wall-clock time.
   if (s.quietHours) {

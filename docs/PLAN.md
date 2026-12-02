@@ -228,9 +228,21 @@ are re-queued.
 
 ### 6.6 Pacing
 
-Default: a random 2–6 s pause between items, plus a hard cap per hour and per day, optional
-quiet hours, and a longer break every N items. Everything can be changed per job. The dashboard
-shows the ETA under the current pacing.
+Every value is a per-job setting the user can change at any time, also mid-run (`rr settings
+<job> key=value`; the dashboard's Rules & pacing screen in M2). Presets set all pacing values
+at once (`preset=…`), and single values can be changed after:
+
+| Preset | Pause between items | Max per hour | Max per day | Break | Full history (~43k items) |
+|---|---|---|---|---|---|
+| cautious | 2–6 s | 200 | 2,500 | 3–8 min every 100 | ~17 days |
+| balanced | 1–3 s | 250 | 4,000 | 3–8 min every 100 | ~10 days |
+| **fast** (default) | 0–1 s | 300 | 6,000 | 3–8 min every 200 | ~7 days |
+| unlimited | none | no cap | no cap | none | ~5.5 days |
+
+A cap or `breakEvery` of 0 means no limit. Optional quiet hours. The owner's rule: faster is
+better as long as YouTube doesn't push back; a bot check or CAPTCHA pauses the job (§6.5).
+At ~13 s per video the tool tops out around 260 items/hour. The dashboard shows the ETA under
+the current pacing.
 
 ## 7. Dashboard
 
