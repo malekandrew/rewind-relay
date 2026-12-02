@@ -250,6 +250,15 @@ google-chrome --user-data-dir=/data/profiles/<job> --remote-debugging-port=9222
 | **M3** | Hardening: guards, circuit breaker, spot checks, pacing, notifications, Music, posts, live streams, Shorts | A several-hour run on the test account with no babysitting. Forced failures (sign-out, history paused) pause the job correctly. |
 | **M4** | Deploy to a new Proxmox LXC over Tailscale | It survives an LXC reboot and resumes on its own. Then: the real migration, after the channel move. |
 
+## 9a. Test account
+
+All development and testing (M0–M3) uses a **separate, spare Google account**: a personal
+account with no channel, which matches the final target. The real migration into the new Gmail
+happens only after M4 and the channel move.
+
+Dashboard design (wireframes and screens): https://claude.ai/artifact/NLoUaqVdgKwWkTx7oL1sgK
+(a private link; it opens only for the owner unless shared).
+
 ## 10. Still to test (in the M0 / M3 spikes)
 
 - **YouTube Music:** does replaying on `music.youtube.com/watch?v=…` record it as a Music watch
