@@ -145,28 +145,25 @@ Answered items are struck through; the rest are checked during M0–M3 (see [doc
   Replay should use a single focused tab on the virtual screen and play muted. Chrome needs a
   virtual audio output (e.g. a PulseAudio null sink) so playback doesn't stall.
 
-## Target account (owner's migration)
+## Moving a channel first
 
-The owner's setup: the old Gmail's channel was moved into a **brand account**, and the new Gmail
-was added as an owner. After the 7-day wait, the new Gmail becomes **primary owner**. The plan is
-then to **move the channel from the brand account into the new Gmail's personal account**, which
-has no channel of its own yet, so it becomes that account's own channel.
+If you are also moving your YouTube channel to another account (via a Brand Account), note
+that YouTube Help ("Move your YouTube channel…", answer 3056283) lists **"Watch & search
+history"** as **lost** for the Brand Account being moved. History doesn't travel with a channel
+move. So:
 
-YouTube Help ("Move your YouTube channel…", answer 3056283) lists **"Watch & search history"** as
-**lost** for the brand account being moved. History doesn't travel with a channel move. So:
-
-- **Replay into the new Gmail's personal account, not the brand account.** Anything replayed
-  into the brand account would be thrown away by the move.
+- **Replay into the final destination account, not the Brand Account.** Anything replayed
+  into the Brand Account would be thrown away by the move.
 - **Order: do the channel move first, then run Rewind Relay.** The help page doesn't say whether
-  the destination account's own history is touched by a move, so we don't risk it.
-- Before replaying, do a quick check: watch one video on the new Gmail after the move and confirm
-  it appears in its history.
+  the destination account's own history is touched by a move, so don't risk it.
+- Before replaying, do a quick check: watch one video on the destination account after the move
+  and confirm it appears in its history.
 - The move also requires opting the channel out of YouTube Studio channel permissions and
   removing any other users from them first.
 
 ## Test results
 
-**Console test #1 (2026-12-02, manual, target = brand-account channel):**
+**Console test #1 (2026-12-02, manual):**
 - **A: seek straight to `duration - 1`:** in history, with a **full** red progress bar.
 - **B: play ~10 s, then seek to `duration - 1`:** in history, but the progress bar only showed
   the first part, as if only those ~10 s were watched. Our guess: YouTube saves the playback
@@ -175,8 +172,7 @@ YouTube Help ("Move your YouTube channel…", answer 3056283) lists **"Watch & s
 - **D: search via `/results?search_query=…` URL:** ✅ recorded in search history.
 - **E: search typed into the box:** ✅ recorded in search history.
   → Searches can be replayed by just loading the URL.
-- **Brand accounts:** (Test 1 ran as the brand-account channel. Those entries will be lost in the
-  move, which is fine.) History belongs to whichever identity is active. When the target is a
+- **Brand accounts:** History belongs to whichever identity is active. When the target is a
   brand account (channel), the browser must be **switched to that channel**. Checking also has
   to look at that channel's activity: My Activity asks you to choose between the Google account
   and the brand account. The service must check the active channel before replaying, and
@@ -196,12 +192,11 @@ was most likely because the video had played before the seek, or the history pag
 5. Check the item registered (see Open questions: how to check automatically at scale).
 
 **Ads are the main unknown for speed.** A skippable ad costs ~5 s, and an unskippable one 15–30 s.
-If the target channel has YouTube Premium, there are no ads. **Plan: the owner will enable Premium on the target account before running Rewind Relay.** The ad handling stays in as a fallback.
+If the target channel has YouTube Premium, there are no ads. **Recommended: enable Premium on the target account before running Rewind Relay.** The ad handling stays in as a fallback.
 
 ## First experiments
 
-1. ~~Get a real Takeout export (JSON) and look at the actual fields and edge cases.~~ Done; see
-   [Reference](#reference-the-owners-takeout-dec-2026).
+1. ~~Get a real Takeout export (JSON) and look at the actual fields and edge cases.~~ Done.
 2. ✅ **Console test.** Watches and searches both register (see Test results). By hand, on the new account, in the browser's DevTools console:
    - A: seek straight to the end (`v.currentTime = v.duration - 1`)
    - B: play ~10 s, then seek to the end
@@ -211,30 +206,25 @@ If the target channel has YouTube Premium, there are no ads. **Plan: the owner w
 
    Then check whether each one appears in history, whether the red progress bar is full, and
    whether D and E appear in search history.
-3. Set up the LXC with Chrome + Xvfb + noVNC. Sign in by hand through noVNC, then automate one
+3. Set up a container with Chrome + Xvfb + noVNC. Sign in by hand through noVNC, then automate one
    video from a script that controls Chrome through the DevTools Protocol. Confirm that Google
    allows the sign-in there.
 4. Do the same for **one** search query.
 5. Run a small batch (~20 items) and confirm order and completeness in the new account's history.
 6. Only after that: build the full pipeline with checkpointing, pacing and a progress report.
 
-## Deployment (owner's setup)
+## Deployment
 
-- **Host:** a MOREFINE M9 mini PC (Intel N100, 4 cores, 16 GB RAM) running Proxmox VE alongside
-  ~14 LXCs and a Home Assistant VM.
-- **Container:** a **new** Debian 12 LXC, separate from Atlas (LXC 114, the Claude Code box):
-  2 cores (leaving room for Home Assistant), 3 GB RAM, 10 GB disk, with **nesting enabled**
-  (Chrome's security sandbox and Docker need it).
-- **Optional:** pass the Intel integrated graphics (`/dev/dri`) through to the LXC so Chrome
-  decodes video (VP9/AV1) in hardware. Also force the lowest video quality, since we mostly seek
-  to the end anyway.
-- **Access:** over **Tailscale** (the owner uses it). The Chrome profile holds a signed-in Google
-  session, so the dashboard and noVNC stay on the LAN/tailnet only, behind a password, and are
-  never exposed to the internet.
-- **Who deploys:** the owner provides Proxmox access when the package is ready, and Claude
-  creates the LXC and deploys it.
-- **Architecture:** Google Chrome on Linux is x86-64 only. The N100 qualifies. ARM hosts would
-  need Chromium instead.
+- **Host:** any always-on x86-64 machine that can run Docker (home server, mini PC, VM or VPS).
+  Rough sizing: 2 CPU cores, 3 GB RAM, 10 GB disk.
+- **Sandbox:** Chrome's security sandbox may need extra container privileges (for example
+  nesting when running inside an LXC).
+- **Optional:** pass the GPU (`/dev/dri`) through so Chrome decodes video (VP9/AV1) in hardware.
+  Also force the lowest video quality, since we mostly seek to the end anyway.
+- **Access:** keep the dashboard and noVNC on a private network (LAN or VPN such as Tailscale),
+  behind a password. The Chrome profile holds a signed-in Google session, so never expose them
+  to the internet.
+- **Architecture:** Google Chrome on Linux is x86-64 only. ARM hosts would need Chromium instead.
 
 ## Decisions
 
@@ -242,7 +232,7 @@ The technical plan (architecture, stack, data model, engine, milestones) is in [
 
 | Topic | Decision |
 |---|---|
-| Form factor | **A self-hosted service with a web dashboard**, running around the clock on a home server (Proxmox LXC or VM). It controls **real Google Chrome** (not headless) on a virtual screen (Xvfb) through Chrome's built-in remote-control interface (DevTools Protocol), with a separate Chrome profile for each migration. A run takes weeks, so it shouldn't depend on a desktop staying on. Not a Chrome extension: we want progress stored in a file on disk and kept apart from the browser. Not an embedded browser: Google blocks sign-in from those. (This replaces an earlier desktop-app plan.) |
+| Form factor | **A self-hosted service with a web dashboard**, running around the clock on a home server (container, VM or small PC). It controls **real Google Chrome** (not headless) on a virtual screen (Xvfb) through Chrome's built-in remote-control interface (DevTools Protocol), with a separate Chrome profile for each migration. A run takes weeks, so it shouldn't depend on a desktop staying on. Not a Chrome extension: we want progress stored in a file on disk and kept apart from the browser. Not an embedded browser: Google blocks sign-in from those. (This replaces an earlier desktop-app plan.) |
 | Stack (proposed) | Node.js + TypeScript service, SQLite for storing progress, a web dashboard usable from a phone, and noVNC to view and use the Chrome screen in a browser (for the one-time sign-in and debugging). Packaged as a **Docker image** + `docker compose`. That makes it portable: anyone can run it on any Docker host. |
 | Progress & resume | Each migration ("job") has a name, a target account and its own Chrome profile. Every history item is a row with a status: `pending`, `done`, `skipped` or `failed` (with the error and number of attempts). An item is marked `done` only after the app checks that YouTube registered it, and the status is saved after every item. Resume = continue from the oldest `pending` item. The user can skip or retry any item. |
 | Repeat watches | **Toggle: unique / all.** "Unique" (default) replays each video once, at the position of its **most recent** watch. "All" replays every watch. |
@@ -253,20 +243,6 @@ The technical plan (architecture, stack, data model, engine, milestones) is in [
 | "Ask YouTube" prompts | **Ignored.** Skipped on import with that reason. |
 | Auto-skipped on import | Ads ("From Google Ads"), removed or private videos (title is just the URL, no channel), and other activity ("Used Shorts creation tools", surveys). These are stored as `skipped` with a reason, not dropped. |
 | Order | Sort by `time` ourselves. Don't trust the file's order: Takeout lists items newest first and isn't strictly sorted. |
-
-## Reference: the owner's Takeout (Dec 2026)
-
-Data for sizing the run (the file itself is never committed):
-62,269 watch-history entries from Jun 2017 to Dec 2026. Of those, 55,307 are replayable watches:
-46,250 YouTube and 9,057 Music. That is **36,658 unique videos**: 33,038 YouTube and 4,480 Music.
-Also 2,398 ads, 3,695 removed or private videos and 856 community posts. At ~20 s per item, the
-unique videos take ~8.5 days non-stop, or ~5 weeks at 1,000 a day.
-Search history: 10,571 entries from May 2015 to Dec 2026. Of those, **8,330 are searches**:
-7,815 YouTube, 498 Music and 17 "Ask YouTube". That is 6,366 unique queries, ignoring case and
-spacing. The other 2,241 entries are ads, and the file also holds those. Searches are quick to replay: ~8 s each
-works out to ~14–18 h in total. Two quirks:
-- "Ask YouTube" entries have no `titleUrl`. The query appears only in the title ("Searched for …").
-- Search history starts in 2015, two years before watch history (2017).
 
 ## Design
 

@@ -7,13 +7,12 @@ This document covers *how* the tool is structured and built, and what the dashbo
 
 - **Where things stand:** the replay recipe works by hand (README → Test results). This plan and
   the dashboard design (§7a, v3 "Studio feel") are approved. **M0 code is built** (Docker image +
-  `rr` CLI) and passed a signed-out smoke test on Atlas: see `docs/M0.md`.
+  `rr` CLI) and passed a signed-out smoke test: see `docs/M0.md`.
 - **Next step:** the owner runs the M0 sign-in test (`docs/M0.md` → "The real test"): sign in to
   the **test account** (§9a) through noVNC, then `rr replay-one` and `rr search-one`. Record
   go/no-go here and in README → Test results. On go, start M1.
-- **Where it runs during development:** Atlas (LXC 114) can build and unit-test. M0's real
-  browser test needs a host where Chrome can sign in to Google; the final home is a new Proxmox
-  LXC (README → Deployment). The owner provides Proxmox access when asked.
+- **Where it runs during development:** any machine can build and unit-test. M0's real browser
+  test needs a host where Chrome can sign in to Google (README → Deployment).
 - **Rules that always apply:** the repo is public (MIT). Never commit Takeout files, the SQLite
   database, Chrome profiles, credentials or personal history (§11, `.gitignore`). Test fixtures
   are synthetic.
@@ -23,7 +22,7 @@ This document covers *how* the tool is structured and built, and what the dashbo
 
 ## 1. Summary
 
-A **single Docker image** that runs on a home server, here an LXC on Proxmox, and contains:
+A **single Docker image** that runs on a home server and contains:
 
 | Component | Role |
 |---|---|
@@ -36,7 +35,7 @@ A **single Docker image** that runs on a home server, here an LXC on Proxmox, an
 | **supervisord** | Keeps all of the above running and restarts anything that crashes. |
 
 ```
- Phone / laptop (Tailscale)
+ Phone / laptop (LAN or VPN)
    │  https://rewind-relay:8080   (dashboard + API + live updates)
    │  https://rewind-relay:6080   (noVNC: see and use the Chrome screen)
    ▼
@@ -237,7 +236,7 @@ What it does is below; how it looks is §7a.
 - **Settings:** toggles and pacing (changing a toggle re-plans only items not yet done).
 - **Log:** the `events` stream.
 - **Auth:** a single password (from an environment variable) with a session cookie. Only
-  reachable over the LAN or Tailscale.
+  reachable over the LAN or a VPN.
 - **Optional notifications:** a webhook (e.g. Home Assistant or ntfy) when a job pauses itself
   or finishes.
 
@@ -248,8 +247,6 @@ with its own name and logo, and nothing suggesting it's a Google product. The RE
 "not affiliated" trademark note; keep it.
 
 **References**
-- Design canvas (owner-only link): https://claude.ai/artifact/NLoUaqVdgKwWkTx7oL1sgK, page
-  "v3 · Studio feel". Pages v1 and v2 there are earlier, rejected directions; ignore them.
 - Same screens in the repo: `docs/design/v3/S-*.dc.html`. They are HTML with inline styles plus a
   tiny template layer (`{{holes}}`, `<sc-for>`, `<sc-if>`, a `renderVals()` class) used by the
   design tool, so they don't open standalone. Read them for layout, spacing, copy and colours,
@@ -318,7 +315,7 @@ Google Fonts call), since the dashboard may run without internet access to fonts
 | Entries (`S-Entries`) | `/m/:id/entries` | Table described above; server-side filtering and paging. |
 | Phone · run / auto-paused (`S-PhoneRun`, `S-PhonePaused`) | same routes, < 600px | Compact top bar with logo + status badge, bottom nav (Dashboard / Entries / Browser / Rules). The paused screen explains why, numbered steps to fix it, Open live browser, disabled Resume until the guard clears. |
 
-All numbers in the designs are examples taken from the owner's Takeout and a pretend test run.
+All numbers in the designs are examples taken from a sample Takeout and a pretend test run.
 
 ## 8. Chrome setup
 
@@ -347,13 +344,13 @@ google-chrome --user-data-dir=/data/profiles/<job> --remote-debugging-port=9222
 | **M1** | Core: importer, planner, SQLite store, runner with resume, CLI `rr run` | A run of ~50 mixed items on the test account; kill and restart the container mid-run; history order and completeness are right. |
 | **M2** | Dashboard: jobs, upload, preview, browser setup, run view, entries, settings, auth, SSE | The whole flow works from a phone, with no CLI needed. |
 | **M3** | Hardening: guards, circuit breaker, spot checks, pacing, notifications, Music, posts, live streams, Shorts | A several-hour run on the test account with no babysitting. Forced failures (sign-out, history paused) pause the job correctly. |
-| **M4** | Deploy to a new Proxmox LXC over Tailscale | It survives an LXC reboot and resumes on its own. Then: the real migration, after the channel move. |
+| **M4** | Deploy to a home server | It survives a host reboot and resumes on its own. Then: the real migration, after any channel move. |
 
 ## 9a. Test account
 
 All development and testing (M0–M3) uses a **separate, spare Google account**: a personal
-account with no channel, which matches the final target. The real migration into the new Gmail
-happens only after M4 and the channel move.
+account with no channel, which matches the final target. The real migration happens only after M4
+(and after any channel move).
 
 Dashboard design: approved v3 "Studio feel", specified in §7a.
 
@@ -371,5 +368,5 @@ Dashboard design: approved v3 "Studio feel", specified in §7a.
 - Takeout files and the SQLite database contain personal history. They live only on the `/data`
   volume, are **never committed** (the repo is public), and are never sent anywhere.
 - Chrome profiles hold a live Google session. The dashboard and noVNC are password-protected
-  and reachable only over the LAN or Tailscale.
+  and reachable only over the LAN or a VPN.
 - Test fixtures are synthetic.

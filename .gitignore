@@ -20,3 +20,6 @@ screenshot*.png
 
 # Claude Code local worktrees
 .claude/
+
+# Personal / environment-specific notes (hosts, accounts, owner's own data)
+docs/private/
