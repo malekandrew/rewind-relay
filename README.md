@@ -141,6 +141,25 @@ These need answers before we commit to a design:
   Replay should use a single focused tab on the virtual screen and play muted. Chrome needs a
   virtual audio output (e.g. a PulseAudio null sink) so playback doesn't stall.
 
+## Target account (owner's migration)
+
+The owner's setup: the old Gmail's channel was moved into a **brand account**, and the new Gmail
+was added as an owner. After the 7-day wait, the new Gmail becomes **primary owner**. The plan is
+then to **move the channel from the brand account into the new Gmail's personal account**, which
+has no channel of its own yet, so it becomes that account's own channel.
+
+YouTube Help ("Move your YouTube channel…", answer 3056283) lists **"Watch & search history"** as
+**lost** for the brand account being moved. History doesn't travel with a channel move. So:
+
+- **Replay into the new Gmail's personal account, not the brand account.** Anything replayed
+  into the brand account would be thrown away by the move.
+- **Order: do the channel move first, then run Rewind Relay.** The help page doesn't say whether
+  the destination account's own history is touched by a move, so we don't risk it.
+- Before replaying, do a quick check: watch one video on the new Gmail after the move and confirm
+  it appears in its history.
+- The move also requires opting the channel out of YouTube Studio channel permissions and
+  removing any other users from them first.
+
 ## Test results
 
 **Console test #1 (2026-12-02, manual, target = brand-account channel):**
@@ -152,7 +171,8 @@ These need answers before we commit to a design:
 - **D: search via `/results?search_query=…` URL:** ✅ recorded in search history.
 - **E: search typed into the box:** ✅ recorded in search history.
   → Searches can be replayed by just loading the URL.
-- **Brand accounts:** history belongs to whichever identity is active. When the target is a
+- **Brand accounts:** (Test 1 ran as the brand-account channel. Those entries will be lost in the
+  move, which is fine.) History belongs to whichever identity is active. When the target is a
   brand account (channel), the browser must be **switched to that channel**. Checking also has
   to look at that channel's activity: My Activity asks you to choose between the Google account
   and the brand account. The service must check the active channel before replaying, and
