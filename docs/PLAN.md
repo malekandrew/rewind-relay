@@ -1,6 +1,6 @@
 # Rewind Relay: technical plan
 
-**Approved for implementation, 2026-12-02.** The README covers *why* and the product decisions.
+**Approved for implementation, 2026-12-02.** The README covers *what* the tool is; [BACKGROUND.md](BACKGROUND.md) covers *why* and the product decisions.
 This document covers *how* the tool is structured and built, and what the dashboard looks like.
 
 ## 0. Start here (for a new session)
@@ -39,7 +39,9 @@ This document covers *how* the tool is structured and built, and what the dashbo
 - **Rules that always apply:** the repo is public (MIT). Never commit Takeout files, the SQLite
   database, Chrome profiles, credentials or personal history (§11, `.gitignore`). Test fixtures
   are synthetic.
-- **Dashboard work (M2):** build from §7a and the reference files in `docs/design/v3/`.
+- **Dashboard work (M2):** build from §7a and the reference files in `docs/design/v3/`. When it
+  works, add real dashboard screenshots to the README (no personal data in them) and replace its
+  CLI quick start with the dashboard flow.
 
 ---
 
@@ -387,7 +389,7 @@ google-chrome --user-data-dir=/data/profiles/<job> --remote-debugging-port=9222
 |---|---|---|
 | **M0** ✅ go | **Browser spike**: Docker image with Chrome + Xvfb + noVNC + audio; `rr replay-one <videoId>` and `rr search-one "<q>"` over the DevTools Protocol | You sign in through noVNC **without Google blocking it**. One video registers with a full bar and one search registers, both on the **test account**. **This is the go/no-go milestone.** |
 | **M1** ✅ | Core: importer, planner, SQLite store, runner with resume, CLI `rr run` | A run of ~50 mixed items on the test account; kill and restart the container mid-run; history order and completeness are right. |
-| **M2** | Dashboard: jobs, upload, preview, browser setup, run view, entries, settings, auth, SSE | The whole flow works from a phone, with no CLI needed. |
+| **M2** | Dashboard: jobs, upload, preview, browser setup, run view, entries, settings, auth, SSE | The whole flow works from a phone, with no CLI needed. README has real screenshots. |
 | **M3** | Hardening: guards, circuit breaker, spot checks, pacing, notifications, Music, posts, live streams, Shorts | A several-hour run on the test account with no babysitting. Forced failures (sign-out, history paused) pause the job correctly. |
 | **M4** | Deploy to a home server | It survives a host reboot and resumes on its own. Then: the real migration, after any channel move. |
 
