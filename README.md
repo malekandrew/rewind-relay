@@ -171,8 +171,11 @@ These need answers before we commit to a design:
 - **Optional:** pass the Intel integrated graphics (`/dev/dri`) through to the LXC so Chrome
   decodes video (VP9/AV1) in hardware. Also force the lowest video quality, since we mostly seek
   to the end anyway.
-- **Security:** the Chrome profile holds a signed-in Google session. Keep the dashboard and
-  noVNC on the LAN or Tailscale only, behind a password, and never expose them to the internet.
+- **Access:** over **Tailscale** (the owner uses it). The Chrome profile holds a signed-in Google
+  session, so the dashboard and noVNC stay on the LAN/tailnet only, behind a password, and are
+  never exposed to the internet.
+- **Who deploys:** the owner provides Proxmox access when the package is ready, and Claude
+  creates the LXC and deploys it.
 - **Architecture:** Google Chrome on Linux is x86-64 only. The N100 qualifies. ARM hosts would
   need Chromium instead.
 
