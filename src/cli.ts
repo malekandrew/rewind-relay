@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// `rr`: command line for experiments and admin (PLAN §3). M0 commands only.
+// `rr`: command line for experiments and admin (PLAN §3).
 // Progress goes to stderr; the final result is JSON on stdout.
 
 import { writeFile } from 'node:fs/promises';
@@ -8,6 +8,7 @@ import * as P from './browser/page.js';
 import { parseVideoId } from './engine/evidence.js';
 import { replaySearch } from './engine/handlers/search.js';
 import { replayWatch } from './engine/handlers/watch.js';
+import { JOB_USAGE, jobCommand } from './jobs-cli.js';
 
 const USAGE = `usage: rr <command> [args]
 
@@ -20,7 +21,8 @@ const USAGE = `usage: rr <command> [args]
   screenshot [file.png]      save a screenshot of the Chrome tab
 
 env: RR_CDP_HOST (default 127.0.0.1), RR_CDP_PORT (default 9222),
-     RR_ALLOW_SIGNED_OUT=1 (smoke tests only: run handlers without a signed-in account)`;
+     RR_ALLOW_SIGNED_OUT=1 (smoke tests only: run handlers without a signed-in account)
+${JOB_USAGE}`;
 
 const cdp = { host: process.env.RR_CDP_HOST ?? '127.0.0.1', port: Number(process.env.RR_CDP_PORT ?? 9222) };
 const log = (m: string) => process.stderr.write(`${new Date().toISOString().slice(11, 19)}  ${m}\n`);
@@ -37,6 +39,10 @@ async function withBrowser<T>(fn: (b: BrowserDriver) => Promise<T>): Promise<T> 
 
 async function main(argv: string[]): Promise<number> {
   const [cmd, ...args] = argv;
+  if (cmd) {
+    const handled = await jobCommand(cmd, args, cdp);
+    if (handled !== null) return handled;
+  }
   switch (cmd) {
     case 'status': {
       out(await browserVersion(cdp));

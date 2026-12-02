@@ -10,7 +10,7 @@ How to export from the source account (e.g. Google Takeout) and how to import or
 
 Plan and dashboard design approved. Read `docs/PLAN.md` §0 "Start here" first.
 M0 (browser spike) passed on the test account (2026-12-02): **go**. Results and the corrected
-watch recipe are in `docs/M0.md`. Next: M1. Repo is public under MIT: never commit Takeout data.
+watch recipe are in `docs/M0.md`. M1 (core engine) passed 2026-12-02: `docs/M1.md`. Next: M2 (dashboard). Repo is public under MIT: never commit Takeout data.
 
 ## Public-repo rules
 

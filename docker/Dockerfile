@@ -2,6 +2,9 @@
 # Google Chrome is x86-64 only.
 
 FROM node:22-bookworm-slim AS build
+# better-sqlite3 compiles its native module here; the runtime image doesn't need compilers.
+RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ \
+ && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY package.json package-lock.json tsconfig.json ./
 RUN npm ci
@@ -36,7 +39,9 @@ COPY --from=build /app/node_modules ./node_modules
 COPY package.json ./
 COPY docker/supervisord.conf /etc/supervisor/conf.d/rewind-relay.conf
 COPY docker/entrypoint.sh docker/chrome.sh /usr/local/bin/
-RUN printf '#!/bin/sh\nexec node /app/dist/cli.js "$@"\n' > /usr/local/bin/rr \
+# `docker exec rewind-relay rr ...` runs as root; drop to the service user so files in /data
+# (database, Chrome profile) always belong to it.
+RUN printf '#!/bin/sh\nif [ "$(id -u)" = 0 ]; then exec setpriv --reuid=node --regid=node --init-groups node /app/dist/cli.js "$@"; fi\nexec node /app/dist/cli.js "$@"\n' > /usr/local/bin/rr \
  && chmod +x /usr/local/bin/rr /usr/local/bin/entrypoint.sh /usr/local/bin/chrome.sh \
  && ln -sf /usr/share/novnc/vnc.html /usr/share/novnc/index.html
 

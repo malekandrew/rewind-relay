@@ -1,0 +1,303 @@
+// Runner loop (PLAN §6.1): one item at a time, one commit per state change, resumable.
+//
+// Killing the process at any moment loses at most the item in progress; on the next start it
+// goes back to pending and is replayed again (replaying one item twice is harmless).
+
+import { connect, type BrowserDriver } from '../browser/driver.js';
+import * as P from '../browser/page.js';
+import type { Settings } from '../settings.js';
+import {
+  addEvent,
+  countReplayedSince,
+  finishEntry,
+  markInProgress,
+  mustGetJob,
+  nextPending,
+  oldestReplayedSince,
+  requeueInProgress,
+  updateJob,
+  type Db,
+  type Entry,
+  type Level,
+} from '../store/db.js';
+import { replayPost } from './handlers/post.js';
+import { replaySearch } from './handlers/search.js';
+import type { HandlerResult } from './handlers/types.js';
+import { replayWatch } from './handlers/watch.js';
+import { breakMs, capWaitMs, itemDelayMs, inQuietHours, msUntilQuietEnds } from './pacing.js';
+
+const HOUR = 3_600_000;
+const ITEM_TIMEOUT_MS = 5 * 60_000;
+
+/** What the runner drives. The browser in production; a fake in tests. */
+export interface ReplayTarget {
+  identity(): Promise<P.Identity>;
+  replay(e: Entry, s: Settings, log: (m: string) => void): Promise<HandlerResult>;
+  close(): Promise<void>;
+}
+
+export const identityKey = (id: P.Identity) => `${id.datasyncId ?? '?'}|${id.delegatedSessionId ?? ''}`;
+
+/** Handler failures that mean "stop and get a human", not "this item is bad". */
+export function pauseReasonFor(reason: string | undefined): string | null {
+  if (!reason) return null;
+  if (reason.startsWith('blocked:')) return `Bot check or sign-in wall (${reason.slice(8).trim()})`;
+  if (reason.includes('not signed in')) return 'Signed out of YouTube';
+  if (reason.includes('autoplay')) return 'Could not switch autoplay off';
+  return null;
+}
+
+export interface RunOptions {
+  /** Stop after this many items in this run. */
+  limit?: number;
+  signal?: AbortSignal;
+  log?: (m: string) => void;
+  /** For tests: replaces real waiting. */
+  sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
+  now?: () => Date;
+}
+
+export interface RunSummary {
+  processed: number;
+  done: number;
+  skipped: number;
+  failed: number;
+  requeuedOnStart: number;
+  stop: 'completed' | 'paused' | 'stopped' | 'limit';
+  reason?: string;
+}
+
+export function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal?.aborted || ms <= 0) return resolve();
+    const t = setTimeout(done, ms);
+    function done() {
+      clearTimeout(t);
+      signal?.removeEventListener('abort', done);
+      resolve();
+    }
+    signal?.addEventListener('abort', done, { once: true });
+  });
+}
+
+function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
+  let t: NodeJS.Timeout;
+  return Promise.race([
+    p.finally(() => clearTimeout(t)),
+    new Promise<T>((_, reject) => {
+      t = setTimeout(() => reject(new Error(`${what} timed out after ${ms / 1000}s`)), ms);
+    }),
+  ]);
+}
+
+const describe = (e: Entry) =>
+  e.kind === 'watch'
+    ? `watch ${e.video_id}${e.title ? ` "${e.title.slice(0, 60)}"` : ''}`
+    : e.kind === 'search'
+      ? `search "${e.query}"`
+      : `${e.kind} ${e.post_id ?? e.id}`;
+
+export async function runJob(db: Db, jobRef: number | string, target: ReplayTarget, opts: RunOptions = {}): Promise<RunSummary> {
+  const job = mustGetJob(db, jobRef);
+  const sleep = opts.sleep ?? abortableSleep;
+  const now = opts.now ?? (() => new Date());
+  const signal = opts.signal;
+  const out = opts.log ?? (() => {});
+  const ev = (level: Level, msg: string, entryId: number | null = null) => {
+    addEvent(db, job.id, level, msg, entryId);
+    out(`${level === 'info' ? '' : level.toUpperCase() + ' '}${msg}`);
+  };
+  const pause = (reason: string): RunSummary['stop'] => {
+    updateJob(db, job.id, { status: 'paused', pause_reason: reason });
+    ev('warn', `paused: ${reason}`);
+    return 'paused';
+  };
+
+  const summary: RunSummary = { processed: 0, done: 0, skipped: 0, failed: 0, requeuedOnStart: 0, stop: 'completed' };
+
+  // Crash recovery.
+  summary.requeuedOnStart = requeueInProgress(db, job.id);
+  if (summary.requeuedOnStart) ev('warn', `resuming: ${summary.requeuedOnStart} interrupted item(s) back to pending`);
+
+  updateJob(db, job.id, { status: 'running', pause_reason: null });
+  ev('info', `run started (job "${job.name}")`);
+
+  const guard = async (): Promise<string | null> => {
+    const id = await target.identity();
+    if (!id.loggedIn) return 'Signed out of YouTube';
+    const key = identityKey(id);
+    const expected = mustGetJob(db, job.id).expected_identity;
+    if (!expected) {
+      updateJob(db, job.id, { expected_identity: key });
+      ev('info', `captured target identity ${key}`);
+      return null;
+    }
+    if (expected !== key) return `Wrong account or channel: expected ${expected}, got ${key}`;
+    return null;
+  };
+
+  let consecutiveFailures = 0;
+  try {
+    const g = await guard();
+    if (g) {
+      summary.stop = pause(g);
+      return summary;
+    }
+
+    for (;;) {
+      if (signal?.aborted) {
+        summary.stop = 'stopped';
+        break;
+      }
+      if (opts.limit !== undefined && summary.processed >= opts.limit) {
+        summary.stop = 'limit';
+        break;
+      }
+      const s = mustGetJob(db, job.id).settings; // picks up settings changed mid-run
+
+      // Waits: quiet hours, hourly and daily caps.
+      const t = now();
+      if (inQuietHours(s, t)) {
+        const w = msUntilQuietEnds(s, t);
+        ev('info', `quiet hours: waiting ${Math.round(w / 60_000)} min`);
+        await sleep(w, signal);
+        continue;
+      }
+      const hourAgo = new Date(t.getTime() - HOUR).toISOString();
+      const dayAgo = new Date(t.getTime() - 24 * HOUR).toISOString();
+      const capWait = Math.max(
+        capWaitMs(countReplayedSince(db, job.id, hourAgo), s.hourlyCap, oldestReplayedSince(db, job.id, hourAgo), HOUR, t),
+        capWaitMs(countReplayedSince(db, job.id, dayAgo), s.dailyCap, oldestReplayedSince(db, job.id, dayAgo), 24 * HOUR, t),
+      );
+      if (capWait) {
+        ev('info', `hourly/daily cap reached: waiting ${Math.round(capWait / 60_000)} min`);
+        await sleep(capWait, signal);
+        continue;
+      }
+
+      const e = nextPending(db, job.id);
+      if (!e) {
+        updateJob(db, job.id, { status: 'completed' });
+        ev('info', 'all items replayed: job completed');
+        summary.stop = 'completed';
+        return summary;
+      }
+
+      markInProgress(db, e.id);
+      ev('info', `#${e.seq} ${describe(e)} (from ${e.source_time.slice(0, 10)})`, e.id);
+      let r: HandlerResult;
+      try {
+        r = await withTimeout(target.replay(e, s, (m) => out(`    ${m}`)), ITEM_TIMEOUT_MS, 'item');
+      } catch (err) {
+        const msg = (err as Error).message;
+        if (msg.startsWith('Chrome connection lost')) {
+          finishEntry(db, e.id, 'pending', { reason: msg });
+          ev('warn', `${msg}: item re-queued`, e.id);
+          continue;
+        }
+        r = { status: 'failed', reason: msg, ms: 0 };
+      }
+
+      const pr = r.status === 'failed' ? pauseReasonFor(r.reason) : null;
+      if (pr) {
+        finishEntry(db, e.id, 'pending', { reason: r.reason });
+        summary.stop = pause(pr);
+        return summary;
+      }
+
+      finishEntry(db, e.id, r.status, { reason: r.reason, evidence: r.evidence });
+      summary.processed++;
+      summary[r.status]++;
+      ev(
+        r.status === 'failed' ? 'error' : 'info',
+        `#${e.seq} ${r.status}${r.reason ? `: ${r.reason}` : ''} (${(r.ms / 1000).toFixed(1)}s)`,
+        e.id,
+      );
+
+      if (r.status === 'failed') {
+        consecutiveFailures++;
+        if (consecutiveFailures >= s.maxConsecutiveFailures) {
+          summary.stop = pause(`${consecutiveFailures} failures in a row (last: ${r.reason})`);
+          return summary;
+        }
+      } else consecutiveFailures = 0;
+
+      if (summary.processed % s.guardEvery === 0) {
+        const g2 = await guard();
+        if (g2) {
+          summary.stop = pause(g2);
+          return summary;
+        }
+      }
+
+      const brk = breakMs(s, summary.processed);
+      if (brk) ev('info', `break: ${Math.round(brk / 1000)}s`);
+      await sleep(brk || itemDelayMs(s), signal);
+    }
+
+    // Stopped by signal or limit: leave the job paused, resumable.
+    updateJob(db, job.id, {
+      status: 'paused',
+      pause_reason: summary.stop === 'limit' ? `Stopped after ${opts.limit} item(s) (--limit)` : 'Stopped by user',
+    });
+    ev('info', `run ${summary.stop === 'limit' ? 'reached its limit' : 'stopped'}; resume with rr run`);
+    return summary;
+  } catch (err) {
+    summary.stop = pause(`Runner error: ${(err as Error).message}`);
+    summary.reason = (err as Error).message;
+    return summary;
+  }
+}
+
+/** The real target: Chrome over the DevTools Protocol, reconnecting if Chrome restarts. */
+export async function browserTarget(cdp: { host: string; port: number }, log: (m: string) => void): Promise<ReplayTarget> {
+  let b: BrowserDriver | null = null;
+  const driver = async (): Promise<BrowserDriver> => {
+    if (b?.isConnected()) return b;
+    for (let attempt = 1; ; attempt++) {
+      try {
+        b = await connect(cdp);
+        if (attempt > 1) log(`reconnected to Chrome (attempt ${attempt})`);
+        return b;
+      } catch (e) {
+        if (attempt >= 12) throw new Error(`Chrome not reachable: ${(e as Error).message}`);
+        await abortableSleep(5_000);
+      }
+    }
+  };
+  return {
+    async identity() {
+      const d = await driver();
+      await d.navigate('https://www.youtube.com/');
+      const id = await d.evaluate<P.Identity>(P.IDENTITY);
+      await d.navigate('about:blank').catch(() => undefined);
+      return id;
+    },
+    async replay(e, s, itemLog) {
+      const d = await driver();
+      const res = await (async (): Promise<HandlerResult> => {
+        switch (e.kind) {
+          case 'watch':
+            // Music watches replay on www.youtube.com for now (PLAN §10: still to test).
+            return replayWatch(d, e.video_id!, itemLog, {
+              introSec: s.introSec,
+              leadSec: s.leadSec,
+              settleMs: s.settleSec * 1000,
+            });
+          case 'search':
+            return replaySearch(d, e.query!, itemLog);
+          case 'post':
+            return replayPost(d, e.post_id!, itemLog);
+          default:
+            return { status: 'skipped', reason: `nothing to replay for kind ${e.kind}`, ms: 0 };
+        }
+      })();
+      // A dropped connection is Chrome's fault, not the item's: retry it after reconnecting.
+      if (res.status === 'failed' && !d.isConnected()) throw new Error(`Chrome connection lost (${res.reason})`);
+      return res;
+    },
+    async close() {
+      await b?.close();
+    },
+  };
+}

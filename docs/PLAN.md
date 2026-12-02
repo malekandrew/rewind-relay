@@ -9,8 +9,10 @@ This document covers *how* the tool is structured and built, and what the dashbo
   approved. **M0 passed (go), 2026-12-02:** sign-in through noVNC works, and an automated watch
   and search register on the test account with a full red bar. The watch recipe changed (§6.2).
   Details: `docs/M0.md`.
-- **Next step:** milestone **M1** (§9): importer, planner, SQLite store, runner with resume,
-  `rr run`.
+- **M1 passed, 2026-12-02** (`docs/M1.md`): import, plan, SQLite store, resumable `rr run`;
+  50-item live run with a container kill; all replayed videos in history, in order.
+- **Next step:** milestone **M2** (§9): the dashboard (§7, §7a), on top of the M1 store and
+  runner.
 - **Where it runs during development:** any machine can build and unit-test. M0's real browser
   test needs a host where Chrome can sign in to Google (README → Deployment).
 - **Rules that always apply:** the repo is public (MIT). Never commit Takeout files, the SQLite
@@ -346,7 +348,7 @@ google-chrome --user-data-dir=/data/profiles/<job> --remote-debugging-port=9222
 | # | Milestone | Done when |
 |---|---|---|
 | **M0** ✅ go | **Browser spike**: Docker image with Chrome + Xvfb + noVNC + audio; `rr replay-one <videoId>` and `rr search-one "<q>"` over the DevTools Protocol | You sign in through noVNC **without Google blocking it**. One video registers with a full bar and one search registers, both on the **test account**. **This is the go/no-go milestone.** |
-| **M1** | Core: importer, planner, SQLite store, runner with resume, CLI `rr run` | A run of ~50 mixed items on the test account; kill and restart the container mid-run; history order and completeness are right. |
+| **M1** ✅ | Core: importer, planner, SQLite store, runner with resume, CLI `rr run` | A run of ~50 mixed items on the test account; kill and restart the container mid-run; history order and completeness are right. |
 | **M2** | Dashboard: jobs, upload, preview, browser setup, run view, entries, settings, auth, SSE | The whole flow works from a phone, with no CLI needed. |
 | **M3** | Hardening: guards, circuit breaker, spot checks, pacing, notifications, Music, posts, live streams, Shorts | A several-hour run on the test account with no babysitting. Forced failures (sign-out, history paused) pause the job correctly. |
 | **M4** | Deploy to a home server | It survives a host reboot and resumes on its own. Then: the real migration, after any channel move. |

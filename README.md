@@ -2,10 +2,9 @@
 
 > Replay YouTube watch history and search history from an old Google account into a new one.
 
-**Status:** in development. The replay recipe works when done by hand (see
-[Test results](#test-results)), the [technical plan](docs/PLAN.md) and the dashboard design are
-approved. Milestone M0 (the browser spike) is built and awaiting the sign-in test: see
-[docs/M0.md](docs/M0.md).
+**Status:** in development. The [technical plan](docs/PLAN.md) and the dashboard design are
+approved. M0, the browser spike ([docs/M0.md](docs/M0.md)), and M1, the core engine with the
+`rr` command line ([docs/M1.md](docs/M1.md)), are done. Next: the web dashboard (M2).
 
 Open source under the [MIT License](LICENSE).
 
@@ -97,6 +96,10 @@ Edge cases, confirmed against a real export (how each is handled is in [Decision
 - **"Ask YouTube"**: `"header": "Ask YouTube"`, with no `titleUrl`.
 - **Repeats**: the same video or query appears many times.
 - **Order**: newest first, but not strictly sorted.
+- **Music searches** link to `www.youtube.com/results` like any search; only `"header": "YouTube Music"` marks them.
+- **Ads appear in both files**: the search file also holds `From Google Ads` entries that link to videos.
+- **Some queries** differ between `title` and the `titleUrl` query only in case or spacing.
+- **Shorts** are recorded as ordinary `watch?v=` links (no `/shorts/` URLs).
 - **Shorts, live streams and premieres** may behave differently when seeking to the end. This still needs testing.
 
 ## Authentication

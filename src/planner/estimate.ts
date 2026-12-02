@@ -1,0 +1,39 @@
+// Rough duration estimate for the preview (PLAN §5 step 4) and the run view.
+
+import type { Settings } from '../settings.js';
+
+/** Seconds one item takes in the browser, without ads. Measured in M0. */
+export function secondsPerItem(kind: string, s: Settings): number {
+  if (kind === 'watch') return 3 + s.introSec + s.leadSec + s.settleSec + 1; // load, play, outro, settle, about:blank
+  return 5; // search / post: load + checks
+}
+
+export function estimateSeconds(pending: Record<string, number>, s: Settings): number {
+  const items = Object.values(pending).reduce((a, b) => a + b, 0);
+  if (!items) return 0;
+  let work = 0;
+  for (const [kind, n] of Object.entries(pending)) work += n * secondsPerItem(kind, s);
+  const delays = items * ((s.delayMinSec + s.delayMaxSec) / 2);
+  const breaks = s.breakEvery ? Math.floor(items / s.breakEvery) * ((s.breakMinSec + s.breakMaxSec) / 2) : 0;
+  let total = work + delays + breaks;
+  // Caps put a floor under it.
+  total = Math.max(total, (items / s.hourlyCap) * 3600);
+  const days = items / s.dailyCap;
+  if (days > 1) total = Math.max(total, Math.floor(days) * 86_400);
+  // Quiet hours stretch the wall-clock time.
+  if (s.quietHours) {
+    const [a, b] = s.quietHours;
+    const quiet = (b - a + 24) % 24;
+    if (quiet > 0) total *= 24 / (24 - quiet);
+  }
+  return Math.round(total);
+}
+
+export function formatDuration(sec: number): string {
+  if (sec < 90) return `${Math.round(sec)}s`;
+  const m = Math.round(sec / 60);
+  if (m < 90) return `${m} min`;
+  const h = sec / 3600;
+  if (h < 48) return `${h.toFixed(1)} h`;
+  return `${(h / 24).toFixed(1)} days`;
+}

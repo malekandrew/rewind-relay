@@ -24,8 +24,12 @@ export interface BrowserDriver {
   evaluate<T>(expression: string): Promise<T>;
   /** PNG of the current viewport. */
   screenshot(): Promise<Buffer>;
+  /** A real (trusted) left click at viewport CSS-pixel coordinates. */
+  clickAt(x: number, y: number): Promise<void>;
   /** Called for every request once it has finished or failed. Returns an unsubscribe fn. */
   onRequestDone(cb: (r: NetRecord) => void): () => void;
+  /** False once the DevTools connection dropped (Chrome crashed or restarted). */
+  isConnected(): boolean;
   close(): Promise<void>;
 }
 
@@ -54,6 +58,11 @@ export async function connect(opts: ConnectOptions = {}): Promise<BrowserDriver>
   await client.Page.enable();
   await client.Network.enable({});
   await client.Page.bringToFront();
+
+  let connected = true;
+  client.on('disconnect', () => {
+    connected = false;
+  });
 
   const inflight = new Map<string, NetRecord>();
   const listeners = new Set<(r: NetRecord) => void>();
@@ -110,6 +119,15 @@ export async function connect(opts: ConnectOptions = {}): Promise<BrowserDriver>
       return res.result.value as T;
     },
 
+    async clickAt(x, y) {
+      const base = { x, y, button: 'left' as const, clickCount: 1 };
+      await client.Input.dispatchMouseEvent({ type: 'mouseMoved', x, y });
+      await new Promise((r) => setTimeout(r, 60 + Math.random() * 120));
+      await client.Input.dispatchMouseEvent({ type: 'mousePressed', ...base });
+      await new Promise((r) => setTimeout(r, 40 + Math.random() * 80));
+      await client.Input.dispatchMouseEvent({ type: 'mouseReleased', ...base });
+    },
+
     async screenshot() {
       const { data } = await client.Page.captureScreenshot({ format: 'png' });
       return Buffer.from(data, 'base64');
@@ -120,8 +138,10 @@ export async function connect(opts: ConnectOptions = {}): Promise<BrowserDriver>
       return () => listeners.delete(cb);
     },
 
+    isConnected: () => connected,
+
     async close() {
-      await client.close();
+      if (connected) await client.close();
     },
   };
 }

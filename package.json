@@ -5,17 +5,24 @@
   "description": "Replay YouTube watch and search history from a Google Takeout export into another account.",
   "license": "MIT",
   "type": "module",
-  "engines": { "node": ">=22" },
-  "bin": { "rr": "dist/cli.js" },
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "rr": "dist/cli.js"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
   },
   "dependencies": {
-    "chrome-remote-interface": "0.34.0"
+    "better-sqlite3": "^13.2.0",
+    "chrome-remote-interface": "0.34.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
     "@types/chrome-remote-interface": "0.34.1",
     "@types/node": "22.20.7",
     "devtools-protocol": "0.0.1759784",

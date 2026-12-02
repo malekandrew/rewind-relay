@@ -64,19 +64,35 @@ export const LOWEST_QUALITY = `(() => {
 
 export interface AdState {
   showing: boolean;
-  skipped: boolean;
+  /** Centre of the visible, clickable skip button, in viewport CSS pixels. */
+  skip: { x: number; y: number } | null;
 }
 
-/** If an ad is showing, click its skip button when there is one. */
-export const AD_STEP = `(() => {
+/**
+ * Is an ad showing, and where is its skip button? We don't click it from page script:
+ * YouTube ignores synthetic clicks (seen 2026-12-02, hundreds of ignored clicks). The driver
+ * sends a real mouse click at these coordinates instead.
+ */
+export const AD_STATE = `(() => {
   const p = document.querySelector('#movie_player');
   const showing = !!(p && p.classList.contains('ad-showing'));
-  let skipped = false;
+  let skip = null;
   if (showing) {
-    const b = document.querySelector('.ytp-skip-ad-button, .ytp-ad-skip-button, .ytp-ad-skip-button-modern');
-    if (b && b.offsetParent !== null) { b.click(); skipped = true; }
+    const b = [...document.querySelectorAll(
+      '.ytp-skip-ad-button, .ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-ad-skip-button-container button'
+    )].find((el) => {
+      const r = el.getBoundingClientRect();
+      const cs = getComputedStyle(el);
+      return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'
+        && Number(cs.opacity) > 0.5 && !el.disabled;
+    });
+    if (b) {
+      b.scrollIntoView({ block: 'nearest' });
+      const r = b.getBoundingClientRect();
+      skip = { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+    }
   }
-  return { showing, skipped };
+  return { showing, skip };
 })()`;
 
 export interface VideoState {
