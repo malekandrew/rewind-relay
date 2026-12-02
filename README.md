@@ -172,7 +172,7 @@ was most likely because the video had played before the seek, or the history pag
 5. Check the item registered (see Open questions: how to check automatically at scale).
 
 **Ads are the main unknown for speed.** A skippable ad costs ~5 s, and an unskippable one 15–30 s.
-If the target channel has YouTube Premium, there are no ads.
+If the target channel has YouTube Premium, there are no ads. **Plan: the owner will enable Premium on the target account before running Rewind Relay.** The ad handling stays in as a fallback.
 
 ## First experiments
 
