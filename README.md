@@ -144,7 +144,7 @@ These need answers before we commit to a design:
 | Form factor | **Desktop app** (cross-platform) that launches and controls the user's **real installed Chrome** through Chrome's built-in remote-control interface (DevTools Protocol), using a separate Chrome profile for each migration. Not a Chrome extension: we want progress stored in a file on disk and kept apart from the browser. Not an embedded browser: Google blocks sign-in from those. |
 | Stack (proposed) | Electron + TypeScript for the app window, SQLite for storing progress. Electron only shows the app's own interface; Google sign-in happens in real Chrome. |
 | Progress & resume | Each migration ("job") has a name, a target account and its own Chrome profile. Every history item is a row with a status: `pending`, `done`, `skipped` or `failed` (with the error and number of attempts). An item is marked `done` only after the app checks that YouTube registered it, and the status is saved after every item. Resume = continue from the oldest `pending` item. The user can skip or retry any item. |
-| Repeat watches | **Replay unique videos only.** Each video is replayed once, at the position of its **most recent** watch. |
+| Repeat watches | **Toggle: unique / all.** "Unique" (default) replays each video once, at the position of its **most recent** watch. "All" replays every watch. |
 | YouTube Music entries | **Optional toggle.** |
 | Community posts ("Viewed …") | **Optional toggle.** |
 | Repeated searches | **Toggle: unique / all.** "Unique" replays each query once, at its most recent position. Matching ignores case and spacing. |
