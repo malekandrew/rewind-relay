@@ -234,6 +234,8 @@ If the target channel has YouTube Premium, there are no ads. **Plan: the owner w
 
 ## Decisions
 
+The technical plan (architecture, stack, data model, engine, milestones) is in [docs/PLAN.md](docs/PLAN.md).
+
 | Topic | Decision |
 |---|---|
 | Form factor | **A self-hosted service with a web dashboard**, running around the clock on a home server (Proxmox LXC or VM). It controls **real Google Chrome** (not headless) on a virtual screen (Xvfb) through Chrome's built-in remote-control interface (DevTools Protocol), with a separate Chrome profile for each migration. A run takes weeks, so it shouldn't depend on a desktop staying on. Not a Chrome extension: we want progress stored in a file on disk and kept apart from the browser. Not an embedded browser: Google blocks sign-in from those. (This replaces an earlier desktop-app plan.) |
