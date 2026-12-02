@@ -104,6 +104,23 @@ export const VIDEO_STATE = `(() => {
   };
 })()`;
 
+/** Turn YouTube's autoplay (autonav) off so the next video never starts on its own. */
+export const AUTOPLAY_OFF = `(async () => {
+  // The clickable element is the <button>; its inner div carries aria-checked.
+  // The setting sticks (it survives reloads), so this is a no-op after the first video.
+  const state = () => {
+    const d = document.querySelector('.ytp-autonav-toggle-button');
+    return d ? d.getAttribute('aria-checked') : null;
+  };
+  if (state() === 'true') {
+    const btn = document.querySelector('button.ytp-autonav-toggle');
+    if (btn) btn.click();
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  const s = state();
+  return s === null ? null : s !== 'true';
+})()`;
+
 /** The proven recipe (README console test #2): seek straight to duration - 1 and play. */
 export const SEEK_TO_END = `(async () => {
   const v = document.querySelector('#movie_player video');

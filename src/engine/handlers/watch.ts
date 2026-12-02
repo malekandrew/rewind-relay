@@ -35,7 +35,7 @@ export async function replayWatch(
   log: Logger,
   opts: WatchOptions = {},
 ): Promise<HandlerResult> {
-  const { adTimeoutMs = 120_000, endTimeoutMs = 60_000, settleMs = 3_000, liveMs = 15_000 } = opts;
+  const { adTimeoutMs = 120_000, endTimeoutMs = 60_000, settleMs = 5_000, liveMs = 15_000 } = opts;
   const t0 = Date.now();
   const records: NetRecord[] = [];
   const off = b.onRequestDone((r) => records.push(r));
@@ -61,7 +61,12 @@ export async function replayWatch(
     log(`playability ${play.status}${play.reason ? ` (${play.reason})` : ''}, length ${play.lengthSeconds}s`);
     if (play.status !== 'OK') return result('skipped', unplayableReason(play.status, play.reason));
 
-    await b.evaluate(P.LOWEST_QUALITY);
+    // Not calling P.LOWEST_QUALITY: changing quality reloads the stream and cancels the
+    // seek's play() (seen 2026-12-02). Revisit in M3 by setting it before the seek settles.
+    const autoplayOff = await b.evaluate<boolean | null>(P.AUTOPLAY_OFF);
+    // Autoplay would start (and log) the next video during the settle wait. Never run with it on.
+    if (autoplayOff === false) return result('failed', 'could not switch autoplay off');
+    log(autoplayOff === null ? 'autoplay switch not found (assuming off)' : 'autoplay off');
 
     // Ads: skip when possible, otherwise sit through them. Never happens with Premium.
     const adDeadline = Date.now() + adTimeoutMs;
@@ -98,18 +103,31 @@ export async function replayWatch(
     const seek = await b.evaluate<string>(P.SEEK_TO_END);
     if (seek !== 'ok') log(`warning: ${seek}`);
 
+    // The ad plays in the same <video>, so a stale `ended` can be left over from it.
+    // Only accept the end once the seek has landed and playback reached the last moment.
+    const dur = vs.duration!;
     await waitFor(
+      'seek to land',
+      async () => {
+        const s = await b.evaluate<P.VideoState>(P.VIDEO_STATE);
+        return !s.adShowing && s.currentTime !== null && s.currentTime >= dur - 1.5;
+      },
+      15_000,
+      200,
+    );
+    const end = await waitFor(
       'ended',
       async () => {
         const s = await b.evaluate<P.VideoState>(P.VIDEO_STATE);
-        return s.ended || s.playerState === 0;
+        const atEnd = s.currentTime !== null && s.currentTime >= dur - 0.3;
+        return !s.adShowing && atEnd && (s.ended || s.playerState === 0) ? s : null;
       },
       endTimeoutMs,
       300,
     );
-    log(`ended; settling ${settleMs / 1000}s`);
+    log(`ended at ${end.currentTime?.toFixed(1)} of ${dur.toFixed(1)}s; leaving it at the end for ${settleMs / 1000}s`);
+    // Autoplay is off, so the player just sits at the end. Don't pause it.
     await sleep(settleMs);
-    await b.evaluate(P.STOP_PLAYER);
 
     // Leaving the page flushes any last pings, and stops autoplay for good.
     await b.navigate('about:blank', 10_000).catch(() => undefined);

@@ -11,7 +11,11 @@ export interface StatsHit {
   status: number | undefined;
   ok: boolean;
   error?: string;
+  /** Position fields YouTube reports (seconds): segment start/end, current time, length, state. */
+  params?: Record<string, string>;
 }
+
+const STATS_PARAMS = ['st', 'et', 'cmt', 'len', 'state', 'final', 'rt'];
 
 export interface WatchEvidence {
   videoId: string;
@@ -38,6 +42,12 @@ export function classifyStats(r: NetRecord): StatsHit | null {
   else return null;
   const hit: StatsHit = { kind, docid: u.searchParams.get('docid') ?? undefined, status: r.status, ok: isOk(r) };
   if (r.errorText) hit.error = r.errorText;
+  const params: Record<string, string> = {};
+  for (const k of STATS_PARAMS) {
+    const v = u.searchParams.get(k);
+    if (v !== null) params[k] = v;
+  }
+  if (Object.keys(params).length) hit.params = params;
   return hit;
 }
 
