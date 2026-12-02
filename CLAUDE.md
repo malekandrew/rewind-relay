@@ -2,7 +2,7 @@
 
 Started from Atlas · Control on 2026-12-02. This folder is `~/rewind-relay` on Atlas
 (LXC 114), Andrew's always-on Claude Code box; he drives it from his phone.
-GitHub remote: https://github.com/malekandrew/rewind-relay (public, `origin`, branch `main`).
+GitHub remote: git@github.com:malekandrew/rewind-relay.git (public, `origin`, branch `main`).
 
 ## The idea
 
