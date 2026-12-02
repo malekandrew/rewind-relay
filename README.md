@@ -147,6 +147,9 @@ These need answers before we commit to a design:
 | Repeat watches | **Replay unique videos only.** Each video is replayed once, at the position of its **most recent** watch. |
 | YouTube Music entries | **Optional toggle.** |
 | Community posts ("Viewed …") | **Optional toggle.** |
+| Repeated searches | **Toggle: unique / all.** "Unique" replays each query once, at its most recent position. Matching ignores case and spacing. |
+| Replay order | **Option:** merge watches and searches into **one chronological timeline** (default), or run them as **separate passes**. |
+| "Ask YouTube" prompts | **Ignored.** Skipped on import with that reason. |
 | Auto-skipped on import | Ads ("From Google Ads"), removed or private videos (title is just the URL, no channel), and other activity ("Used Shorts creation tools", surveys). These are stored as `skipped` with a reason, not dropped. |
 | Order | Sort by `time` ourselves. Don't trust the file's order: Takeout lists items newest first and isn't strictly sorted. |
 
