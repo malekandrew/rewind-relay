@@ -1,0 +1,25 @@
+{
+  "name": "rewind-relay",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Replay YouTube watch and search history from a Google Takeout export into another account.",
+  "license": "MIT",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "bin": { "rr": "dist/cli.js" },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "chrome-remote-interface": "0.34.0"
+  },
+  "devDependencies": {
+    "@types/chrome-remote-interface": "0.34.1",
+    "@types/node": "22.20.7",
+    "devtools-protocol": "0.0.1759784",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

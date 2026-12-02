@@ -5,3 +5,18 @@ Takeout/
 *search-history*
 *.zip
 *.tgz
+
+# Runtime data: Chrome profiles hold live Google sessions; SQLite holds personal history
+data/
+*.sqlite
+*.sqlite-*
+*.db
+.env
+
+# Build output
+node_modules/
+dist/
+screenshot*.png
+
+# Claude Code local worktrees
+.claude/

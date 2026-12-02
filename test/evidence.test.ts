@@ -1,0 +1,92 @@
+import { describe, expect, it } from 'vitest';
+import type { NetRecord } from '../src/browser/driver.js';
+import {
+  classifyStats,
+  collectWatchEvidence,
+  findSearchLoad,
+  parseVideoId,
+  searchUrl,
+  watchRegistered,
+} from '../src/engine/evidence.js';
+import { unplayableReason } from '../src/engine/handlers/watch.js';
+
+let n = 0;
+const rec = (url: string, status: number | undefined = 204, extra: Partial<NetRecord> = {}): NetRecord => ({
+  requestId: String(++n),
+  url,
+  method: 'GET',
+  resourceType: 'Ping',
+  status,
+  finished: status !== undefined,
+  errorText: undefined,
+  ...extra,
+});
+
+const VID = 'aaaaaaaaaaa';
+const OTHER = 'bbbbbbbbbbb';
+const pb = (id: string, s?: number) => rec(`https://www.youtube.com/api/stats/playback?ns=yt&docid=${id}&cpn=x`, s);
+const wt = (id: string, s?: number) => rec(`https://www.youtube.com/api/stats/watchtime?ns=yt&docid=${id}&st=0&et=1`, s);
+
+describe('classifyStats', () => {
+  it('recognises playback and watchtime pings', () => {
+    expect(classifyStats(pb(VID))).toMatchObject({ kind: 'playback', docid: VID, ok: true });
+    expect(classifyStats(wt(VID))).toMatchObject({ kind: 'watchtime', docid: VID, ok: true });
+  });
+  it('ignores other requests and other hosts', () => {
+    expect(classifyStats(rec('https://www.youtube.com/youtubei/v1/next'))).toBeNull();
+    expect(classifyStats(rec(`https://evil.example/api/stats/playback?docid=${VID}`))).toBeNull();
+    expect(classifyStats(rec('not a url'))).toBeNull();
+  });
+  it('marks failed or error responses as not ok', () => {
+    expect(classifyStats(pb(VID, 403))!.ok).toBe(false);
+    expect(classifyStats(rec(`https://www.youtube.com/api/stats/playback?docid=${VID}`, 0, { status: undefined, finished: false, errorText: 'net::ERR_FAILED' }))).toMatchObject({ ok: false, error: 'net::ERR_FAILED' });
+  });
+});
+
+describe('watch evidence', () => {
+  it('needs both an accepted playback and watchtime ping for the right video', () => {
+    expect(watchRegistered(collectWatchEvidence(VID, [pb(VID), wt(VID)])).ok).toBe(true);
+    expect(watchRegistered(collectWatchEvidence(VID, [pb(VID)])).why).toMatch(/watchtime/);
+    expect(watchRegistered(collectWatchEvidence(VID, [wt(VID, 500), pb(VID)])).ok).toBe(false);
+  });
+  it('does not count pings for other videos (autoplay, previews)', () => {
+    const ev = collectWatchEvidence(VID, [pb(OTHER), wt(OTHER), pb(VID)]);
+    expect(watchRegistered(ev).ok).toBe(false);
+    expect(ev.otherDocids).toEqual([OTHER]);
+  });
+});
+
+describe('search evidence', () => {
+  const doc = (q: string, status = 200) =>
+    rec(searchUrl(q), status, { resourceType: 'Document' });
+  it('finds the results document, matching queries loosely', () => {
+    expect(findSearchLoad('Lo-Fi  Beats', [doc('lo-fi beats')])).toBeDefined();
+    expect(findSearchLoad('c++ & rust?', [doc('c++ & rust?')])).toBeDefined();
+  });
+  it('rejects failed loads and other queries', () => {
+    expect(findSearchLoad('cats', [doc('cats', 500)])).toBeUndefined();
+    expect(findSearchLoad('cats', [doc('dogs')])).toBeUndefined();
+  });
+});
+
+describe('parseVideoId', () => {
+  it.each([
+    [VID, VID],
+    [`https://www.youtube.com/watch?v=${VID}&t=10`, VID],
+    [`https://youtu.be/${VID}`, VID],
+    [`https://www.youtube.com/shorts/${VID}`, VID],
+    [`https://music.youtube.com/watch?v=${VID}`, VID],
+    ['too-short', null],
+    [`https://example.com/${VID}`, null],
+  ])('%s → %s', (input, want) => expect(parseVideoId(input)).toBe(want));
+});
+
+describe('unplayableReason', () => {
+  it.each([
+    ['ERROR', 'Video unavailable', 'removed'],
+    ['LOGIN_REQUIRED', 'Sign in to confirm your age', 'age-restricted'],
+    ['LOGIN_REQUIRED', 'This video is private', 'private'],
+    ['UNPLAYABLE', 'Join this channel to get access to members-only content', 'members-only'],
+    ['UNPLAYABLE', 'The uploader has not made this video available in your country', 'region-blocked'],
+  ])('%s / %s → %s', (s, r, want) => expect(unplayableReason(s, r)).toBe(want));
+});

@@ -2,9 +2,10 @@
 
 > Replay YouTube watch history and search history from an old Google account into a new one.
 
-**Status:** planned, ready to build. The replay recipe works when done by hand (see
+**Status:** in development. The replay recipe works when done by hand (see
 [Test results](#test-results)), the [technical plan](docs/PLAN.md) and the dashboard design are
-approved, and implementation starts with milestone M0 (the browser spike). No code yet.
+approved. Milestone M0 (the browser spike) is built and awaiting the sign-in test: see
+[docs/M0.md](docs/M0.md).
 
 Open source under the [MIT License](LICENSE).
 

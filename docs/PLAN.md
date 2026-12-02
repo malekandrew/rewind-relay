@@ -6,11 +6,11 @@ This document covers *how* the tool is structured and built, and what the dashbo
 ## 0. Start here (for a new session)
 
 - **Where things stand:** the replay recipe works by hand (README → Test results). This plan and
-  the dashboard design (§7a, v3 "Studio feel") are approved. **No code exists yet.**
-- **Next step:** milestone **M0**, the browser spike (§9). Build the Docker image (Chrome + Xvfb +
-  noVNC + PulseAudio + supervisord, §1 and §8) and a CLI with `rr replay-one <videoId>` and
-  `rr search-one "<q>"` that drive Chrome over CDP using the recipe in §6.2–6.3. Go/no-go: sign-in
-  through noVNC works and one video plus one search register on the **test account** (§9a).
+  the dashboard design (§7a, v3 "Studio feel") are approved. **M0 code is built** (Docker image +
+  `rr` CLI) and passed a signed-out smoke test on Atlas: see `docs/M0.md`.
+- **Next step:** the owner runs the M0 sign-in test (`docs/M0.md` → "The real test"): sign in to
+  the **test account** (§9a) through noVNC, then `rr replay-one` and `rr search-one`. Record
+  go/no-go here and in README → Test results. On go, start M1.
 - **Where it runs during development:** Atlas (LXC 114) can build and unit-test. M0's real
   browser test needs a host where Chrome can sign in to Google; the final home is a new Proxmox
   LXC (README → Deployment). The owner provides Proxmox access when asked.

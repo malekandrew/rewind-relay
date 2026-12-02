@@ -13,5 +13,6 @@ Open questions: how to export from the source account (e.g. Google Takeout) and 
 
 ## Status
 
-Plan and dashboard design approved (2026-12-02). Read `docs/PLAN.md` §0 "Start here" first;
-next step is milestone M0 (browser spike). Repo is public under MIT: never commit Takeout data.
+Plan and dashboard design approved (2026-12-02). Read `docs/PLAN.md` §0 "Start here" first.
+M0 (browser spike) built and smoke-tested signed out on Atlas (2026-12-02); waiting on Andrew's
+sign-in test per `docs/M0.md`. The container runs on Atlas as `rewind-relay` (noVNC :6080). Repo is public under MIT: never commit Takeout data.

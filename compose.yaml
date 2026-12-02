@@ -1,0 +1,21 @@
+services:
+  rewind-relay:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    image: rewind-relay:dev
+    container_name: rewind-relay
+    restart: unless-stopped
+    # Docker's default seccomp profile plus the 4 syscalls Chrome's sandbox needs
+    # (docker/chrome-seccomp.json), so Chrome runs WITH its sandbox, not --no-sandbox.
+    security_opt:
+      - seccomp=./docker/chrome-seccomp.json
+    shm_size: 1gb            # Chrome needs more than Docker's default 64 MB /dev/shm
+    environment:
+      VNC_PASSWORD: ${VNC_PASSWORD:?set VNC_PASSWORD in .env}
+      RR_PROFILE: ${RR_PROFILE:-test}
+      CHROME_NO_SANDBOX: ${CHROME_NO_SANDBOX:-0}
+    ports:
+      - "6080:6080"          # noVNC. Keep this on the LAN / tailnet only.
+    volumes:
+      - ./data:/data         # Chrome profiles (live Google sessions). Never commit.

@@ -1,0 +1,83 @@
+#!/usr/bin/env node
+// `rr`: command line for experiments and admin (PLAN §3). M0 commands only.
+// Progress goes to stderr; the final result is JSON on stdout.
+
+import { writeFile } from 'node:fs/promises';
+import { browserVersion, connect, type BrowserDriver } from './browser/driver.js';
+import * as P from './browser/page.js';
+import { parseVideoId } from './engine/evidence.js';
+import { replaySearch } from './engine/handlers/search.js';
+import { replayWatch } from './engine/handlers/watch.js';
+
+const USAGE = `usage: rr <command> [args]
+
+  status                     Chrome version and whether DevTools is reachable
+  whoami                     open YouTube and show the signed-in identity (ytcfg)
+  replay-one <videoId|url>   replay one watch (seek to end) and check it registered
+  search-one "<query>"       replay one search and check it loaded signed in
+  screenshot [file.png]      save a screenshot of the Chrome tab
+
+env: RR_CDP_HOST (default 127.0.0.1), RR_CDP_PORT (default 9222),
+     RR_ALLOW_SIGNED_OUT=1 (smoke tests only: run handlers without a signed-in account)`;
+
+const cdp = { host: process.env.RR_CDP_HOST ?? '127.0.0.1', port: Number(process.env.RR_CDP_PORT ?? 9222) };
+const log = (m: string) => process.stderr.write(`${new Date().toISOString().slice(11, 19)}  ${m}\n`);
+const out = (v: unknown) => process.stdout.write(JSON.stringify(v, null, 2) + '\n');
+
+async function withBrowser<T>(fn: (b: BrowserDriver) => Promise<T>): Promise<T> {
+  const b = await connect(cdp);
+  try {
+    return await fn(b);
+  } finally {
+    await b.close();
+  }
+}
+
+async function main(argv: string[]): Promise<number> {
+  const [cmd, ...args] = argv;
+  switch (cmd) {
+    case 'status': {
+      out(await browserVersion(cdp));
+      return 0;
+    }
+    case 'whoami': {
+      return withBrowser(async (b) => {
+        await b.navigate('https://www.youtube.com/');
+        const id = await b.evaluate<P.Identity>(P.IDENTITY);
+        out(id);
+        return id.loggedIn ? 0 : 3;
+      });
+    }
+    case 'replay-one': {
+      const id = args[0] ? parseVideoId(args[0]) : null;
+      if (!id) throw new Error('replay-one needs a video ID or YouTube URL');
+      const r = await withBrowser((b) => replayWatch(b, id, log));
+      out(r);
+      return r.status === 'failed' ? 1 : 0;
+    }
+    case 'search-one': {
+      const q = args.join(' ').trim();
+      if (!q) throw new Error('search-one needs a query');
+      const r = await withBrowser((b) => replaySearch(b, q, log));
+      out(r);
+      return r.status === 'failed' ? 1 : 0;
+    }
+    case 'screenshot': {
+      const file = args[0] ?? 'screenshot.png';
+      await withBrowser(async (b) => writeFile(file, await b.screenshot()));
+      log(`wrote ${file}`);
+      return 0;
+    }
+    default:
+      process.stderr.write(USAGE + '\n');
+      return cmd && !['-h', '--help', 'help'].includes(cmd) ? 2 : 0;
+  }
+}
+
+main(process.argv.slice(2)).then(
+  (code) => process.exit(code),
+  (e: Error) => {
+    log(`error: ${e.message}`);
+    process.exit(1);
+  },
+);
