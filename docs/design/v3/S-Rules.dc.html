@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Rewind Relay · New migration · Rules (Studio feel)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&amp;family=Google+Sans+Code:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0E0E0E}
+a{color:#3EA6FF}a:hover{color:#8DC8FF}
+.ib{width:40px;height:40px;border-radius:50%;border:0;background:transparent;color:#FFFFFF;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.num{font-family:'Google Sans Code',monospace}
+.box{border:1px solid #3E3E3E;border-radius:4px;padding:16px 18px;display:flex;flex-direction:column;gap:12px}
+.rd{display:flex;align-items:flex-start;gap:14px;cursor:pointer}
+.rd input{width:20px;height:20px;margin:0;accent-color:#3EA6FF;flex-shrink:0}
+.fld{border:1px solid #555555;border-radius:4px;padding:6px 12px;display:flex;flex-direction:column;gap:2px;flex:1 1 180px}
+.fld label{font-size:12px;color:#AAAAAA}
+.fld input{border:0;background:transparent;color:#FFFFFF;font:inherit;font-size:15px;padding:2px 0;outline:none}
+.li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid #3E3E3E;font-size:14px}
+</style>
+</helmet>
+<div style="min-height: 1100px; background: #0E0E0E; color: #FFFFFF; font-family: Roboto, Arial, sans-serif; font-size: 14px; line-height: 20px; box-sizing: border-box; padding: 40px 24px; display: flex; justify-content: center; align-items: flex-start">
+
+<div role="dialog" aria-modal="true" aria-labelledby="dlg-title" style="width: 100%; max-width: 960px; background: #282828; border-radius: 12px; box-shadow: 0 16px 48px rgba(0,0,0,0.6); display: flex; flex-direction: column; overflow: hidden">
+
+<div style="display: flex; align-items: center; gap: 12px; padding: 16px 16px 8px 24px">
+<h1 id="dlg-title" style="margin: 0; font-size: 22px; line-height: 28px; font-weight: 500; flex: 1">Old Gmail → New Gmail</h1>
+<span style="display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: 13px; background: #3E3E3E; font-size: 12px; color: #AAAAAA">Saved as draft</span>
+<a href="S-Main.dc.html" class="ib" aria-label="Close"><svg width="24" height="24" viewBox="0 0 24 24" fill="#FFFFFF" aria-hidden="true"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"></path></svg></a>
+</div>
+
+<ol aria-label="Steps" style="margin: 0; padding: 8px 48px 20px; list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-bottom: 1px solid #3E3E3E">
+<li style="display: flex; flex-direction: column; align-items: center; gap: 10px; position: relative">
+<span style="font-size: 14px; color: #AAAAAA">Import</span>
+<span style="position: absolute; left: 50%; right: -50%; top: 39px; height: 2px; background: #3EA6FF"></span>
+<span style="position: relative; width: 18px; height: 18px; border-radius: 50%; background: #3EA6FF; display: flex; align-items: center; justify-content: center"><svg width="12" height="12" viewBox="0 0 24 24" fill="#0F0F0F" aria-hidden="true"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"></path></svg></span>
+</li>
+<li style="display: flex; flex-direction: column; align-items: center; gap: 10px; position: relative">
+<span style="font-size: 14px; font-weight: 500">Rules</span>
+<span style="position: absolute; left: 50%; right: -50%; top: 39px; height: 2px; background: #555555"></span>
+<span style="position: relative; width: 18px; height: 18px; border-radius: 50%; background: #FFFFFF; border: 3px solid #3EA6FF; box-sizing: border-box"></span>
+</li>
+<li style="display: flex; flex-direction: column; align-items: center; gap: 10px">
+<span style="font-size: 14px; color: #AAAAAA">Account</span>
+<span style="width: 18px; height: 18px; border-radius: 50%; border: 2px solid #717171; background: #282828; box-sizing: border-box"></span>
+</li>
+</ol>
+
+<div style="padding: 24px; display: flex; flex-wrap: wrap; gap: 24px">
+
+<div style="flex: 999 1 460px; min-width: 0; display: flex; flex-direction: column; gap: 18px">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<h2 style="margin: 0; font-size: 22px; line-height: 28px; font-weight: 500">Replay rules</h2>
+<span style="color: #AAAAAA">Choose what gets replayed and in what order. You can change this later.</span>
+</div>
+
+<fieldset class="box" style="margin: 0">
+<legend style="padding: 0 4px; font-size: 15px; font-weight: 500">Repeat watches</legend>
+<label class="rd"><input type="radio" name="vw" checked="{{c.vU}}" onChange="{{setVU}}"><span style="display: flex; flex-direction: column"><span>Unique</span><span style="font-size: 13px; color: #AAAAAA">Each video once, where you last watched it</span></span></label>
+<label class="rd"><input type="radio" name="vw" checked="{{c.vA}}" onChange="{{setVA}}"><span style="display: flex; flex-direction: column"><span>All</span><span style="font-size: 13px; color: #AAAAAA">Every watch, including rewatches</span></span></label>
+</fieldset>
+
+<fieldset class="box" style="margin: 0">
+<legend style="padding: 0 4px; font-size: 15px; font-weight: 500">Repeat searches</legend>
+<label class="rd"><input type="radio" name="sr" checked="{{c.sU}}" onChange="{{setSU}}"><span style="display: flex; flex-direction: column"><span>Unique</span><span style="font-size: 13px; color: #AAAAAA">Ignores case and spacing, keeps the latest one</span></span></label>
+<label class="rd"><input type="radio" name="sr" checked="{{c.sA}}" onChange="{{setSA}}"><span>All</span></label>
+</fieldset>
+
+<fieldset class="box" style="margin: 0">
+<legend style="padding: 0 4px; font-size: 15px; font-weight: 500">Also include</legend>
+<label class="rd"><input type="checkbox" checked="{{st.music}}" onChange="{{toggleMusic}}" style="width: 20px; height: 20px; margin: 0; accent-color: #3EA6FF"><span style="display: flex; flex-direction: column"><span>YouTube Music</span><span style="font-size: 13px; color: #AAAAAA">Songs and Music searches, replayed on music.youtube.com</span></span></label>
+<label class="rd"><input type="checkbox" checked="{{st.posts}}" onChange="{{togglePosts}}" style="width: 20px; height: 20px; margin: 0; accent-color: #3EA6FF"><span style="display: flex; flex-direction: column"><span>Community posts</span><span style="font-size: 13px; color: #AAAAAA">“Viewed …” entries, each post opened once</span></span></label>
+</fieldset>
+
+<fieldset class="box" style="margin: 0">
+<legend style="padding: 0 4px; font-size: 15px; font-weight: 500">Order</legend>
+<label class="rd"><input type="radio" name="or" checked="{{c.oM}}" onChange="{{setOM}}"><span style="display: flex; flex-direction: column"><span>One timeline</span><span style="font-size: 13px; color: #AAAAAA">Watches and searches interleaved, oldest first</span></span></label>
+<label class="rd"><input type="radio" name="or" checked="{{c.oS}}" onChange="{{setOS}}"><span style="display: flex; flex-direction: column"><span>Separate passes</span><span style="font-size: 13px; color: #AAAAAA">All searches first, then all watches</span></span></label>
+</fieldset>
+
+<div style="display: flex; flex-direction: column; gap: 10px">
+<span style="font-size: 15px; font-weight: 500">Pacing</span>
+<div style="display: flex; flex-wrap: wrap; gap: 12px">
+<div class="fld"><label for="sgap">Pause between items</label><input id="sgap" type="text" value="2 – 6 s, random"></div>
+<div class="fld"><label for="shour">Max per hour</label><input id="shour" type="text" value="300"></div>
+<div class="fld"><label for="sday">Max per day</label><input id="sday" type="text" value="4,000"></div>
+<div class="fld"><label for="sbrk">Break</label><input id="sbrk" type="text" value="5 min every 200"></div>
+</div>
+</div>
+</div>
+
+<aside aria-label="Plan preview" style="flex: 1 1 300px; min-width: 0; align-self: flex-start; background: #1F1F1F; border-radius: 4px; overflow: hidden">
+<div style="background: #0E0E0E; padding: 20px; display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 12px; color: #AAAAAA">Items to replay</span>
+<span class="num" style="font-size: 40px; line-height: 48px; font-weight: 500">{{total}}</span>
+<div style="height: 4px; background: #3E3E3E; margin-top: 8px"><div style="width: 100%; height: 4px; background: #FF0033"></div></div>
+</div>
+<div style="padding: 14px 18px 18px; display: flex; flex-direction: column; gap: 12px">
+<div>
+<div class="li" style="border-top: 0"><span style="color: #AAAAAA">YouTube videos</span><span class="num">{{v}}</span></div>
+<div class="li"><span style="color: #AAAAAA">Music</span><span class="num">{{m}}</span></div>
+<div class="li"><span style="color: #AAAAAA">Community posts</span><span class="num">{{p}}</span></div>
+<div class="li"><span style="color: #AAAAAA">Searches</span><span class="num">{{s}}</span></div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 12px; color: #AAAAAA">Estimated time</span>
+<span><span class="num" style="font-size: 16px">{{nonstop}}</span> <span style="color: #AAAAAA">non-stop</span></span>
+<span><span class="num" style="font-size: 16px">{{capped}}</span> <span style="color: #AAAAAA">at 4,000 / day</span></span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: #AAAAAA">
+<span style="font-size: 12px">Not replayed</span>
+<span>Older repeats <span class="num" style="color: #FFFFFF">{{dups}}</span></span>
+<span>Turned off <span class="num" style="color: #FFFFFF">{{off}}</span></span>
+<span>Ads, removed, other <span class="num" style="color: #FFFFFF">8,364</span></span>
+</div>
+<span style="font-size: 12px; color: #AAAAAA">Assumes YouTube Premium (no ads).</span>
+</div>
+</aside>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 24px; border-top: 1px solid #3E3E3E">
+<span style="flex: 1; font-size: 13px; color: #AAAAAA">Only items that aren’t done yet are re-planned when rules change.</span>
+<a href="S-Import.dc.html" style="display: inline-flex; align-items: center; height: 36px; padding: 0 16px; border-radius: 18px; color: #3EA6FF; font-weight: 500; text-decoration: none">Back</a>
+<a href="S-Account.dc.html" style="display: inline-flex; align-items: center; height: 36px; padding: 0 20px; border-radius: 18px; background: #3EA6FF; color: #0F0F0F; font-weight: 500; text-decoration: none">Next</a>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1100}}'>
+class Component extends DCLogic {
+constructor(props) {
+super(props);
+this.state = { videos: 'unique', searches: 'unique', music: true, posts: false, order: 'merged' };
+}
+renderVals() {
+const st = this.state;
+const fmt = (n) => n.toLocaleString('en-US');
+const vU = st.videos === 'unique';
+const sU = st.searches === 'unique';
+const oM = st.order === 'merged';
+const v = vU ? 33038 : 46250;
+const m = st.music ? (vU ? 4480 : 9057) : 0;
+const p = st.posts ? (vU ? 849 : 856) : 0;
+const sAll = 7815 + (st.music ? 498 : 0);
+const s = sU ? (st.music ? 6366 : 6086) : sAll;
+const total = v + m + p + s;
+const dups = (vU ? (46250 - 33038) + (st.music ? 9057 - 4480 : 0) + (st.posts ? 7 : 0) : 0) + (sU ? sAll - s : 0);
+const off = (st.music ? 0 : 9057 + 498) + (st.posts ? 0 : 856);
+const hrs = Math.round(((v + m) * 11 + p * 8 + s * 9) / 3600);
+return {
+st: st,
+total: fmt(total), v: fmt(v), m: fmt(m), p: fmt(p), s: fmt(s),
+dups: fmt(dups), off: fmt(off),
+nonstop: Math.floor(hrs / 24) + ' d ' + (hrs % 24) + ' h',
+capped: Math.ceil(total / 4000) + ' days',
+c: { vU: vU, vA: !vU, sU: sU, sA: !sU, oM: oM, oS: !oM },
+setVU: () => this.setState({ videos: 'unique' }),
+setVA: () => this.setState({ videos: 'all' }),
+setSU: () => this.setState({ searches: 'unique' }),
+setSA: () => this.setState({ searches: 'all' }),
+setOM: () => this.setState({ order: 'merged' }),
+setOS: () => this.setState({ order: 'separate' }),
+toggleMusic: () => this.setState({ music: !st.music }),
+togglePosts: () => this.setState({ posts: !st.posts })
+};
+}
+}
+</script>
+</body>
+</html>

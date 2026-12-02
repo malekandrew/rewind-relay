@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Rewind Relay · Migration dashboard (Studio feel)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&amp;family=Google+Sans+Code:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#1F1F1F}
+a{color:#3EA6FF}a:hover{color:#8DC8FF}
+.ib{width:40px;height:40px;border-radius:50%;border:0;background:transparent;color:#FFFFFF;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.sn{display:flex;align-items:center;gap:24px;height:48px;padding:0 24px;color:#FFFFFF;text-decoration:none;font-size:15px;border-left:4px solid transparent}
+.sn:hover{background:#1F1F1F;color:#FFFFFF}
+.sn-on{background:#1F1F1F;color:#FF4E45;border-left-color:#FF4E45;font-weight:500}
+.sn-on:hover{color:#FF4E45}
+.card{background:#282828;border:1px solid #3E3E3E;border-radius:8px;padding:24px;display:flex;flex-direction:column;gap:16px;min-width:0}
+.kv{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid #3E3E3E;font-size:14px}
+.pill{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 16px;border-radius:18px;border:0;background:#3E3E3E;color:#FFFFFF;font:inherit;font-weight:500;font-size:14px;text-decoration:none;cursor:pointer}
+.pill:hover{background:#4D4D4D;color:#FFFFFF}
+.pb{background:#3EA6FF;color:#0F0F0F}.pb:hover{background:#65B8FF;color:#0F0F0F}
+.num{font-family:'Google Sans Code',monospace}
+.tab{height:48px;display:flex;align-items:center;padding:0 4px;color:#AAAAAA;text-decoration:none;font-weight:500;border-bottom:3px solid transparent}
+</style>
+</helmet>
+<div style="min-height: 1300px; background: #1F1F1F; color: #FFFFFF; font-family: Roboto, Arial, sans-serif; font-size: 14px; line-height: 20px">
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; min-height: 64px; padding: 0 16px 0 20px; background: #282828; box-shadow: 0 1px 2px rgba(0,0,0,0.4); position: relative">
+<a href="S-Main.dc.html" style="display: flex; align-items: center; gap: 8px; color: #FFFFFF; text-decoration: none">
+<span style="width: 34px; height: 24px; border-radius: 7px; background: #FF0000; display: flex; align-items: center; justify-content: center; flex-shrink: 0"><svg width="18" height="18" viewBox="0 0 24 24" fill="#FFFFFF" aria-hidden="true"><path d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z"></path></svg></span>
+<span style="font-size: 20px; font-weight: 500; letter-spacing: -0.5px">Rewind Relay</span>
+</a>
+<div style="flex: 1 1 320px; display: flex; justify-content: center; min-width: 0">
+<div style="display: flex; align-items: center; gap: 12px; width: 100%; max-width: 720px; height: 40px; padding: 0 14px; border-radius: 4px; border: 1px solid #3E3E3E; background: #1F1F1F">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="#AAAAAA" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"></path></svg>
+<label for="ssearch" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Search this migration</label>
+<input id="ssearch" type="search" placeholder="Search this migration" style="flex: 1; min-width: 0; border: 0; background: transparent; color: #FFFFFF; font: inherit; font-size: 15px; outline: none">
+</div>
+</div>
+<div style="display: flex; align-items: center; gap: 8px">
+<a href="S-Import.dc.html" style="display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border-radius: 4px; border: 1px solid #3E3E3E; color: #FFFFFF; text-decoration: none; font-weight: 500; font-size: 14px; letter-spacing: 0.3px">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="#FF4E45" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"></path></svg>NEW MIGRATION</a>
+<button type="button" class="ib" aria-label="Help"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M11 18h2v-2h-2v2zm1-16C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm0-14c-2.21 0-4 1.79-4 4h2c0-1.1.9-2 2-2s2 .9 2 2c0 2-3 1.75-3 5h2c0-2.25 3-2.5 3-5 0-2.21-1.79-4-4-4z"></path></svg></button>
+</div>
+</header>
+<div style="display: flex; flex-wrap: wrap; align-items: stretch">
+<nav aria-label="Migration" style="flex: 0 0 255px; background: #282828; border-right: 1px solid #3E3E3E; min-height: 1000px; display: flex; flex-direction: column">
+<div style="display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 24px 16px 16px; text-align: center">
+<span style="width: 112px; height: 112px; border-radius: 50%; background: #7B61C7; display: flex; align-items: center; justify-content: center; font-size: 48px; font-weight: 500; color: #FFFFFF">T</span>
+<span style="font-size: 15px; font-weight: 500; padding-top: 8px">Your migration</span>
+<span style="font-size: 13px; color: #AAAAAA">Test run · spare account</span>
+</div>
+<a href="S-Run.dc.html" class="sn sn-on" aria-current="page"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"></path></svg>Dashboard</a>
+<a href="S-Entries.dc.html" class="sn"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z"></path></svg>Entries</a>
+<a href="S-Rules.dc.html" class="sn"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"></path></svg>Rules &amp; pacing</a>
+<a href="S-Account.dc.html" class="sn"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21 2H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h7v2H8v2h8v-2h-2v-2h7c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H3V4h18v12z"></path></svg>Live browser</a>
+<a href="S-Account.dc.html" class="sn"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 3c1.66 0 3 1.34 3 3s-1.34 3-3 3-3-1.34-3-3 1.34-3 3-3zm0 14.2c-2.5 0-4.71-1.28-6-3.22.03-1.99 4-3.08 6-3.08 1.99 0 5.97 1.09 6 3.08-1.29 1.94-3.5 3.22-6 3.22z"></path></svg>Account</a>
+<div style="margin-top: auto; padding: 8px 0 12px; border-top: 1px solid #3E3E3E">
+<a href="S-Main.dc.html" class="sn"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"></path></svg>All migrations</a>
+</div>
+</nav>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 24px 32px 64px; display: flex; flex-direction: column; gap: 24px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+<h1 style="margin: 0; font-size: 24px; line-height: 32px; font-weight: 500; flex: 1">Migration dashboard</h1>
+<sc-if value="{{running}}"><span style="display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 6px; border-radius: 2px; background: #CC0000; color: #FFFFFF; font-size: 12px; font-weight: 500; letter-spacing: 0.5px"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"></path></svg>RUNNING</span></sc-if>
+<sc-if value="{{paused}}"><span style="display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 6px; border-radius: 2px; background: #3E3E3E; color: #FFFFFF; font-size: 12px; font-weight: 500; letter-spacing: 0.5px"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"></path></svg>PAUSED</span></sc-if>
+<button type="button" class="pill pb" onClick="{{toggle}}">{{label}}</button>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+
+<section aria-label="Now replaying" class="card" style="flex: 1 1 340px">
+<h2 style="margin: 0; font-size: 18px; line-height: 24px; font-weight: 500">Now replaying</h2>
+<div style="position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 4px; overflow: hidden; background: linear-gradient(135deg,#2A3A5A,#14202E 60%,#3A2424)">
+<span class="num" style="position: absolute; right: 6px; bottom: 10px; padding: 0 4px; border-radius: 2px; background: rgba(0,0,0,0.8); font-size: 12px; line-height: 18px">3:33</span>
+<div style="position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(255,255,255,0.3)"><div style="width: 99%; height: 4px; background: #FF0000"></div></div>
+<span style="position: absolute; left: 12px; top: 10px; font-size: 12px; color: rgba(255,255,255,0.8)">Live browser · seeked to end</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 15px; font-weight: 500">Never Gonna Give You Up</span>
+<span style="font-size: 13px; color: #AAAAAA">Rick Astley · first watched Mar 14, 2019, 9:02 PM</span>
+</div>
+<div>
+<div class="kv"><span style="color: #AAAAAA">Item</span><span class="num">#1,901 of 5,000</span></div>
+<div class="kv"><span style="color: #AAAAAA">Step</span><span>Waiting for “ended” + 3 s</span></div>
+<div class="kv"><span style="color: #AAAAAA">Next</span><span>Search: “rick astley live”</span></div>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<a href="S-Account.dc.html" class="pill"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21 2H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h7v2H8v2h8v-2h-2v-2h7c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H3V4h18v12z"></path></svg>Live browser</a>
+<button type="button" class="pill"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"></path></svg>Skip this one</button>
+</div>
+</section>
+
+<section aria-label="Migration analytics" class="card" style="flex: 1 1 340px">
+<h2 style="margin: 0; font-size: 18px; line-height: 24px; font-weight: 500">Migration analytics</h2>
+<div style="display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 13px; color: #AAAAAA">Items replayed</span>
+<span class="num" style="font-size: 36px; line-height: 44px; font-weight: 500">1,900</span>
+<span style="font-size: 13px; color: #AAAAAA"><span style="color: #2BA640">+1,612</span> in last 24 hours</span>
+</div>
+<div style="height: 6px; border-radius: 3px; background: #3E3E3E; overflow: hidden"><div style="width: 38%; height: 6px; background: #FF0000"></div></div>
+<div>
+<div class="kv"><span style="color: #AAAAAA">Done</span><span class="num">1,862</span></div>
+<div class="kv"><span style="color: #AAAAAA">Skipped</span><span class="num">35</span></div>
+<div class="kv"><span style="color: #AAAAAA">Failed</span><span class="num" style="color: #FDD663">3</span></div>
+<div class="kv"><span style="color: #AAAAAA">Remaining</span><span class="num">3,100</span></div>
+<div class="kv"><span style="color: #AAAAAA">Reached</span><span>Mar 2019 in your history</span></div>
+<div class="kv"><span style="color: #AAAAAA">Finishes</span><span>Sat, Dec 5 · ~14:20</span></div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<span style="font-size: 13px; color: #AAAAAA">Last 24 hours · items per hour</span>
+<div style="display: flex; align-items: flex-end; gap: 3px; height: 64px; border-bottom: 1px solid #3E3E3E"><span title="186 items" style="flex: 1; height: 62%; background: #FF0000; border-radius: 1px 1px 0 0"></span><span title="210 items" style="flex: 1; height: 70%; background: #FF0000; border-radius: 1px 1px 0 0"></span><span title="174 items" style="flex: 1; height: 58%; background: #FF0000; border-radius: 1px 1px 0 0"></span><span title="222 items" style="flex: 1; height: 74%; background: #FF0000; border-radius: 1px 1px 0 0"></span><span title="240 items" style="flex: 1; height: 80%; background: #FF0000; border-radius: 1px 1px 0 0"></span><span title="198 items" style="flex: 1; height: 66%; background: #FF0000; border-radius: 1px 1px 0 0"></span><span title="0 items" style="flex: 1; height: 2%; background: #3E3E3E; border-radius: 1px 1px 0 0"></span><span title="0 items" style="flex: 1; height: 2%; background: #3E3E3E; border-radius: 1px 1px 0 0"></span><span title="216 items" style="flex: 1; height: 72%; background: #FF0000; border-radius: 1px 1px 0 0"></span><span title="234 items" style="flex: 1; height: 78%; background: #FF0000; border-radius: 1px 1px 0 0"></span><span title="243 items" style="flex: 1; height: 81%; background: #FF0000; border-radius: 1px 1px 0 0"></span><span title="231 items" style="flex: 1; height: 77%; background: #FF0000; border-radius: 1px 1px 0 0"></span><span title="207 items" style="flex: 1; height: 69%; background: #FF0000; border-radius: 1px 1px 0 0"></span><span title="225 items" style="flex: 1; height: 75%; background: #FF0000; border-radius: 1px 1px 0 0"></span><span title="237 items" style="flex: 1; height: 79%; background: #FF0000; border-radius: 1px 1px 0 0"></span><span title="249 items" style="flex: 1; height: 83%; background: #FF0000; border-radius: 1px 1px 0 0"></span><span title="228 items" style="flex: 1; height: 76%; background: #FF0000; border-radius: 1px 1px 0 0"></span><span title="213 items" style="flex: 1; height: 71%; background: #FF0000; border-radius: 1px 1px 0 0"></span><span title="222 items" style="flex: 1; height: 74%; background: #FF0000; border-radius: 1px 1px 0 0"></span><span title="240 items" style="flex: 1; height: 80%; background: #FF0000; border-radius: 1px 1px 0 0"></span><span title="234 items" style="flex: 1; height: 78%; background: #FF0000; border-radius: 1px 1px 0 0"></span><span title="0 items" style="flex: 1; height: 2%; background: #3E3E3E; border-radius: 1px 1px 0 0"></span><span title="246 items" style="flex: 1; height: 82%; background: #FF0000; border-radius: 1px 1px 0 0"></span><span title="237 items" style="flex: 1; height: 79%; background: #FF0000; border-radius: 1px 1px 0 0"></span></div>
+<span style="font-size: 12px; color: #AAAAAA">Gaps are scheduled breaks.</span>
+</div>
+<a href="S-Entries.dc.html" style="font-weight: 500; text-decoration: none; text-transform: uppercase; font-size: 14px; letter-spacing: 0.3px">Go to entries</a>
+</section>
+
+<div style="flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 24px">
+<section aria-label="Health" class="card">
+<h2 style="margin: 0; font-size: 18px; line-height: 24px; font-weight: 500">Health</h2>
+<div>
+<div class="kv"><span style="display: flex; gap: 8px; align-items: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="#2BA640" aria-hidden="true"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"></path></svg>Signed in as Spare Test Account</span></div>
+<div class="kv"><span style="display: flex; gap: 8px; align-items: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="#2BA640" aria-hidden="true"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"></path></svg>History is on</span></div>
+<div class="kv"><span style="display: flex; gap: 8px; align-items: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="#2BA640" aria-hidden="true"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"></path></svg>No CAPTCHA</span></div>
+<div class="kv"><span style="display: flex; gap: 8px; align-items: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="#2BA640" aria-hidden="true"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"></path></svg>Last spot check 25 / 25</span></div>
+</div>
+</section>
+<section aria-label="Recent activity" class="card">
+<h2 style="margin: 0; font-size: 18px; line-height: 24px; font-weight: 500">Recent activity</h2>
+<div><div class="kv" style="justify-content: flex-start"><span class="num" style="color: #AAAAAA; flex-shrink: 0; width: 44px">03:41</span><div style="display: flex; flex-direction: column; min-width: 0"><span style="font-weight: 500">#1,900 done</span><span style="color: #AAAAAA; font-size: 13px">Rick Astley · Never Gonna Give You Up · Confirmed by YouTube</span></div></div>
+<div class="kv" style="justify-content: flex-start"><span class="num" style="color: #AAAAAA; flex-shrink: 0; width: 44px">03:41</span><div style="display: flex; flex-direction: column; min-width: 0"><span style="font-weight: 500">#1,899 done</span><span style="color: #AAAAAA; font-size: 13px">Search: “lofi beats to study” · Seen in history</span></div></div>
+<div class="kv" style="justify-content: flex-start"><span class="num" style="color: #AAAAAA; flex-shrink: 0; width: 44px">03:40</span><div style="display: flex; flex-direction: column; min-width: 0"><span style="font-weight: 500">#1,898 skipped</span><span style="color: #AAAAAA; font-size: 13px">Video removed by uploader · auto: unavailable</span></div></div>
+<div class="kv" style="justify-content: flex-start"><span class="num" style="color: #AAAAAA; flex-shrink: 0; width: 44px">03:40</span><div style="display: flex; flex-direction: column; min-width: 0"><span style="font-weight: 500">#1,897 done</span><span style="color: #AAAAAA; font-size: 13px">Kurzgesagt · The Egg · Confirmed by YouTube</span></div></div>
+<div class="kv" style="justify-content: flex-start"><span class="num" style="color: #AAAAAA; flex-shrink: 0; width: 44px">03:39</span><div style="display: flex; flex-direction: column; min-width: 0"><span style="font-weight: 500">Spot check passed</span><span style="color: #AAAAAA; font-size: 13px">25 of 25 found in /feed/history</span></div></div></div>
+<a href="S-Entries.dc.html" style="font-weight: 500; text-decoration: none; text-transform: uppercase; font-size: 14px; letter-spacing: 0.3px">See all</a>
+</section>
+</div>
+</div>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1300}}'>
+class Component extends DCLogic {
+constructor(props) { super(props); this.state = { paused: false }; }
+renderVals() {
+const p = this.state.paused;
+return {
+paused: p, running: !p,
+toggle: () => this.setState({ paused: !p }),
+label: p ? 'Resume' : 'Pause'
+};
+}
+}
+</script>
+</body>
+</html>

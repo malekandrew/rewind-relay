@@ -1,7 +1,23 @@
 # Rewind Relay: technical plan
 
-Draft, 2026-12-02. The README covers *why* and the product decisions. This document covers *how*
-the tool is structured and built.
+**Approved for implementation, 2026-12-02.** The README covers *why* and the product decisions.
+This document covers *how* the tool is structured and built, and what the dashboard looks like.
+
+## 0. Start here (for a new session)
+
+- **Where things stand:** the replay recipe works by hand (README → Test results). This plan and
+  the dashboard design (§7a, v3 "Studio feel") are approved. **No code exists yet.**
+- **Next step:** milestone **M0**, the browser spike (§9). Build the Docker image (Chrome + Xvfb +
+  noVNC + PulseAudio + supervisord, §1 and §8) and a CLI with `rr replay-one <videoId>` and
+  `rr search-one "<q>"` that drive Chrome over CDP using the recipe in §6.2–6.3. Go/no-go: sign-in
+  through noVNC works and one video plus one search register on the **test account** (§9a).
+- **Where it runs during development:** Atlas (LXC 114) can build and unit-test. M0's real
+  browser test needs a host where Chrome can sign in to Google; the final home is a new Proxmox
+  LXC (README → Deployment). The owner provides Proxmox access when asked.
+- **Rules that always apply:** the repo is public (MIT). Never commit Takeout files, the SQLite
+  database, Chrome profiles, credentials or personal history (§11, `.gitignore`). Test fixtures
+  are synthetic.
+- **Dashboard work (M2):** build from §7a and the reference files in `docs/design/v3/`.
 
 ---
 
@@ -70,6 +86,8 @@ rewind-relay/
 │  ├─ fixtures/       SYNTHETIC Takeout samples only, never real data
 │  └─ …
 ├─ docs/PLAN.md       this file
+├─ docs/design/      logo.svg + v3/ reference screens (§7a)
+├─ LICENSE           MIT
 └─ compose.yaml
 ```
 
@@ -205,6 +223,8 @@ shows the ETA under the current pacing.
 
 ## 7. Dashboard
 
+What it does is below; how it looks is §7a.
+
 - **Jobs:** list, then create one (name → upload files → toggles → preview → set up the browser).
 - **Browser setup:** an embedded noVNC view of the job's Chrome. You sign in, then press
   "Confirm account". The service captures the identity and shows it back (name, handle, avatar)
@@ -220,6 +240,85 @@ shows the ETA under the current pacing.
   reachable over the LAN or Tailscale.
 - **Optional notifications:** a webhook (e.g. Home Assistant or ntfy) when a job pauses itself
   or finishes.
+
+## 7a. Dashboard design (approved: v3 "Studio feel")
+
+The dashboard should feel like **YouTube Studio**: same design language, so it's familiar, but
+with its own name and logo, and nothing suggesting it's a Google product. The README carries a
+"not affiliated" trademark note; keep it.
+
+**References**
+- Design canvas (owner-only link): https://claude.ai/artifact/NLoUaqVdgKwWkTx7oL1sgK, page
+  "v3 · Studio feel". Pages v1 and v2 there are earlier, rejected directions; ignore them.
+- Same screens in the repo: `docs/design/v3/S-*.dc.html`. They are HTML with inline styles plus a
+  tiny template layer (`{{holes}}`, `<sc-for>`, `<sc-if>`, a `renderVals()` class) used by the
+  design tool, so they don't open standalone. Read them for layout, spacing, copy and colours,
+  then rebuild as React components. Don't copy the template syntax.
+- Logo: `docs/design/logo.svg`.
+
+**Logo.** A red (#FF0000) rounded rectangle, 34×24 with radius 7 (about YouTube's proportions),
+holding a white **circular rewind arrow** (Material "replay" glyph), followed by "Rewind Relay"
+in Roboto 20px, weight 500, letter-spacing -0.5px. It deliberately does **not** use a triangle or
+play symbol: the circular arrow is what keeps it from imitating YouTube's mark. Also the favicon.
+
+**Type.** Roboto 400/500/700 for all UI (YouTube's own UI font, open source on Google Fonts).
+Google Sans Code 400/500 for numbers, counts, IDs and timestamps (`.num`). Google Sans and
+YouTube Sans are proprietary: don't use them. Self-host both fonts in the build (no runtime
+Google Fonts call), since the dashboard may run without internet access to fonts.
+
+**Colour tokens (dark only for v1).**
+
+| Token | Value | Use |
+|---|---|---|
+| `bg` | `#1F1F1F` | page background |
+| `bg-deep` | `#0E0E0E` | behind dialogs, preview panels |
+| `surface` | `#282828` | header, sidebar, cards, dialogs |
+| `border` | `#3E3E3E` | 1px card borders, row dividers |
+| `text` / `text-2` | `#FFFFFF` / `#AAAAAA` | primary / secondary text |
+| `red` | `#FF0000` | logo, progress bars, "done" progress |
+| `red-nav` | `#FF4E45` | selected sidebar item, + icon on NEW MIGRATION, "replaying" dot |
+| `live` | `#CC0000` | RUNNING badge |
+| `blue` | `#3EA6FF` | primary pill buttons (text `#0F0F0F`), links, radios/checkboxes |
+| `grey-pill` | `#3E3E3E` (hover `#4D4D4D`) | secondary pill buttons, chips |
+| `ok` | `#2BA640` | health checks, done status dot |
+| `warn` | `#FDD663` (text) / `#F9AB00` (PAUSED badge) | failed counts, warnings |
+
+**Components.**
+- *Header (64px, `surface`):* logo → "Search this migration" field (4px radius, bordered) →
+  outlined **NEW MIGRATION** button with red + icon (like Studio's CREATE) → help icon.
+- *Sidebar (255px, `surface`):* 112px round avatar block at the top; 48px nav rows with a 24px
+  icon; selected row = `red-nav` text + 4px left border + `bg` fill. On the home screen it shows
+  "Your server" with Migrations / Activity log / System; inside a migration it shows the
+  migration's letter avatar with Dashboard / Entries / Rules & pacing / Live browser / Account
+  and "All migrations" at the bottom.
+- *Cards:* `surface`, 1px `border`, radius 8, padding 24; key/value rows separated by `border`.
+- *Buttons:* pills, height 36, radius 18, weight 500. Blue = primary, grey = secondary, text-only
+  blue = Back. Studio-style uppercase text links ("GO TO ENTRIES").
+- *Badges:* square-ish (radius 2), 12px caps: RUNNING (`live`, with play icon), PAUSED (amber),
+  DRAFT (grey).
+- *Dialog (new migration):* centred 960px modal on `bg-deep`, radius 12, title + "Saved as draft"
+  chip + close; a 3-step stepper (Import → Rules → Account) with circles on a line, done = blue
+  check; body = main column + grey side panel; footer with note, Back and blue Next.
+- *Thumbnails:* 16:9, radius 4, duration chip bottom-right, red progress bar along the bottom.
+- *Table (Entries):* Studio Content style: tabs (All / Videos / Searches / Music) with a white
+  underline, a filter row of chips with counts (selected chip = white with dark text), rows with
+  thumbnail (or a search-icon tile), status dot + label, original date, evidence, row actions
+  (retry, skip), and a "Rows per page" footer.
+- *Icons:* Material icons, filled, 24px.
+
+**Screens → app routes.**
+
+| Screen (file) | Route | Notes |
+|---|---|---|
+| Migrations home (`S-Main`) | `/` | Current migration card, drafts, server health, tips. |
+| New migration · Import (`S-Import`) | `/new` (step 1) | Name field with counter, file list, drop zone, "What we found" counts. |
+| · Rules (`S-Rules`) | `/new` (step 2), also `/m/:id/rules` | Radios/checkboxes for the toggles; live plan preview (counts, ETA, "not replayed" breakdown) recalculated on change. |
+| · Account (`S-Account`) | `/new` (step 3), also `/m/:id/browser` | Embedded noVNC live browser, "Before you start" checklist (signed in, right identity, watch/search history on, Premium), schedule, **Start migration**. |
+| Migration dashboard (`S-Run`) | `/m/:id` | Now replaying (live screenshot + item + step + next), Migration analytics (big count, progress, done/skipped/failed/remaining, reached date, ETA, items-per-hour chart), Health, Recent activity; Pause/Resume. |
+| Entries (`S-Entries`) | `/m/:id/entries` | Table described above; server-side filtering and paging. |
+| Phone · run / auto-paused (`S-PhoneRun`, `S-PhonePaused`) | same routes, < 600px | Compact top bar with logo + status badge, bottom nav (Dashboard / Entries / Browser / Rules). The paused screen explains why, numbered steps to fix it, Open live browser, disabled Resume until the guard clears. |
+
+All numbers in the designs are examples taken from the owner's Takeout and a pretend test run.
 
 ## 8. Chrome setup
 
@@ -256,8 +355,7 @@ All development and testing (M0–M3) uses a **separate, spare Google account**:
 account with no channel, which matches the final target. The real migration into the new Gmail
 happens only after M4 and the channel move.
 
-Dashboard design (wireframes and screens): https://claude.ai/artifact/NLoUaqVdgKwWkTx7oL1sgK
-(a private link; it opens only for the owner unless shared).
+Dashboard design: approved v3 "Studio feel", specified in §7a.
 
 ## 10. Still to test (in the M0 / M3 spikes)
 

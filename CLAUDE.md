@@ -10,3 +10,8 @@ Goal: migrate YouTube watch history and search history from one Google/YouTube a
 For: Andrew (personal use).
 Stack/constraints: none specified.
 Open questions: how to export from the source account (e.g. Google Takeout) and how to import or replay history into the target account, given YouTube has no official history-import API.
+
+## Status
+
+Plan and dashboard design approved (2026-12-02). Read `docs/PLAN.md` §0 "Start here" first;
+next step is milestone M0 (browser spike). Repo is public under MIT: never commit Takeout data.

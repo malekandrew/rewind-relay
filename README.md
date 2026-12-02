@@ -2,7 +2,11 @@
 
 > Replay YouTube watch history and search history from an old Google account into a new one.
 
-**Status:** kickoff / exploration. Nothing here is built yet, and we haven't yet shown that the core idea works.
+**Status:** planned, ready to build. The replay recipe works when done by hand (see
+[Test results](#test-results)), the [technical plan](docs/PLAN.md) and the dashboard design are
+approved, and implementation starts with milestone M0 (the browser spike). No code yet.
+
+Open source under the [MIT License](LICENSE).
 
 ---
 
@@ -116,17 +120,16 @@ Approaches we ruled out:
 
 ## Open questions and risks
 
-These need answers before we commit to a design:
+Answered items are struck through; the rest are checked during M0–M3 (see [docs/PLAN.md §10](docs/PLAN.md#10-still-to-test-in-the-m0--m3-spikes)).
 
-- **Does seeking to the end count as a watch?** We need to test whether YouTube records history
-  when you jump straight to the last second, or whether some real play time is needed (e.g. a
-  few seconds before seeking).
+- ~~**Does seeking to the end count as a watch?**~~ Answered: yes. Seeking straight to the last
+  second registers a full watch (see [Test results](#test-results)).
 - **Timestamps can't be backdated.** Replayed items will carry the date of the *replay*, not
   the original date. Order is kept, but dates are not. This is a hard limit as far as we know.
 - **Speed vs. detection.** Thousands of automated plays may trigger bot detection, CAPTCHAs or
   account flags. We need a sensible pace (delays, batches, daily caps) and a way to stop cleanly.
-- **Do automated searches get recorded?** Typing into the search box may behave differently
-  from loading `/results?search_query=...` directly. Test both.
+- ~~**Do automated searches get recorded?**~~ Answered: yes. Loading
+  `/results?search_query=...` directly is recorded, and so is typing into the box.
 - **History settings on the new account.** Watch history and search history must be **turned
   on** (not paused) on the target account.
 - **Effect on recommendations.** Replaying history will change the new account's
@@ -263,3 +266,19 @@ spacing. The other 2,241 entries are ads, and the file also holds those. Searche
 works out to ~14–18 h in total. Two quirks:
 - "Ask YouTube" entries have no `titleUrl`. The query appears only in the title ("Searched for …").
 - Search history starts in 2015, two years before watch history (2017).
+
+## Design
+
+The approved dashboard design is **v3 "Studio feel"**: a dark, YouTube Studio–like layout with
+its own logo. See [docs/PLAN.md §7a](docs/PLAN.md#7a-dashboard-design-approved-v3-studio-feel)
+for the design tokens and screens, and [docs/design/](docs/design/) for the logo and the
+reference screen files.
+
+## License
+
+[MIT](LICENSE) © 2026 Andrew Malek.
+
+## Trademarks
+
+Rewind Relay is an independent open-source project. It is not affiliated with, endorsed by, or
+sponsored by Google or YouTube. YouTube is a trademark of Google LLC.

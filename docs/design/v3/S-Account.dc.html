@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Rewind Relay · New migration · Account (Studio feel)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&amp;family=Google+Sans+Code:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0E0E0E}
+a{color:#3EA6FF}a:hover{color:#8DC8FF}
+.ib{width:40px;height:40px;border-radius:50%;border:0;background:transparent;color:#FFFFFF;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.sn{display:flex;align-items:center;gap:24px;height:48px;padding:0 24px;color:#FFFFFF;text-decoration:none;font-size:15px;border-left:4px solid transparent}
+.sn:hover{background:#1F1F1F;color:#FFFFFF}
+.sn-on{background:#1F1F1F;color:#FF4E45;border-left-color:#FF4E45;font-weight:500}
+.sn-on:hover{color:#FF4E45}
+.card{background:#282828;border:1px solid #3E3E3E;border-radius:8px;padding:24px;display:flex;flex-direction:column;gap:16px;min-width:0}
+.kv{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid #3E3E3E;font-size:14px}
+.pill{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 16px;border-radius:18px;border:0;background:#3E3E3E;color:#FFFFFF;font:inherit;font-weight:500;font-size:14px;text-decoration:none;cursor:pointer}
+.pill:hover{background:#4D4D4D;color:#FFFFFF}
+.pb{background:#3EA6FF;color:#0F0F0F}.pb:hover{background:#65B8FF;color:#0F0F0F}
+.num{font-family:'Google Sans Code',monospace}
+.ck{display:flex;align-items:flex-start;gap:14px;padding:12px 0;border-top:1px solid #3E3E3E}
+</style>
+</helmet>
+<div style="min-height: 1000px; background: #0E0E0E; color: #FFFFFF; font-family: Roboto, Arial, sans-serif; font-size: 14px; line-height: 20px; box-sizing: border-box; padding: 40px 24px; display: flex; justify-content: center; align-items: flex-start">
+<div role="dialog" aria-modal="true" aria-labelledby="dlg-title" style="width: 100%; max-width: 960px; background: #282828; border-radius: 12px; box-shadow: 0 16px 48px rgba(0,0,0,0.6); display: flex; flex-direction: column; overflow: hidden">
+
+<div style="display: flex; align-items: center; gap: 12px; padding: 16px 16px 8px 24px">
+<h1 id="dlg-title" style="margin: 0; font-size: 22px; line-height: 28px; font-weight: 500; flex: 1">Old Gmail → New Gmail</h1>
+<span style="display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: 13px; background: #3E3E3E; font-size: 12px; color: #AAAAAA">Saved as draft</span>
+<a href="S-Main.dc.html" class="ib" aria-label="Close"><svg width="24" height="24" viewBox="0 0 24 24" fill="#FFFFFF" aria-hidden="true"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"></path></svg></a>
+</div>
+
+<ol aria-label="Steps" style="margin: 0; padding: 8px 48px 20px; list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-bottom: 1px solid #3E3E3E">
+<li style="display: flex; flex-direction: column; align-items: center; gap: 10px; position: relative"><span style="font-size: 14px; color: #AAAAAA">Import</span><span style="position: absolute; left: 50%; right: -50%; top: 39px; height: 2px; background: #3EA6FF"></span><span style="position: relative; width: 18px; height: 18px; border-radius: 50%; background: #3EA6FF; display: flex; align-items: center; justify-content: center"><svg width="12" height="12" viewBox="0 0 24 24" fill="#0F0F0F" aria-hidden="true"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"></path></svg></span></li>
+<li style="display: flex; flex-direction: column; align-items: center; gap: 10px; position: relative"><span style="font-size: 14px; color: #AAAAAA">Rules</span><span style="position: absolute; left: 50%; right: -50%; top: 39px; height: 2px; background: #3EA6FF"></span><span style="position: relative; width: 18px; height: 18px; border-radius: 50%; background: #3EA6FF; display: flex; align-items: center; justify-content: center"><svg width="12" height="12" viewBox="0 0 24 24" fill="#0F0F0F" aria-hidden="true"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"></path></svg></span></li>
+<li style="display: flex; flex-direction: column; align-items: center; gap: 10px; position: relative"><span style="font-size: 14px; font-weight: 500">Account</span><span style="position: relative; width: 18px; height: 18px; border-radius: 50%; background: #FFFFFF; border: 3px solid #3EA6FF; box-sizing: border-box"></span></li>
+</ol>
+
+<div style="padding: 24px; display: flex; flex-wrap: wrap; gap: 24px">
+<div style="flex: 999 1 460px; min-width: 0; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<h2 style="margin: 0; font-size: 22px; line-height: 28px; font-weight: 500">Sign in to the new account</h2>
+<span style="color: #AAAAAA">This is the server’s own browser. Sign in here once; your password never touches Rewind Relay.</span>
+</div>
+<div style="border: 1px solid #3E3E3E; border-radius: 4px; overflow: hidden; background: #0F0F0F">
+<div style="display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 12px; background: #1F1F1F; border-bottom: 1px solid #3E3E3E">
+<span style="display: flex; gap: 6px"><span style="width: 10px; height: 10px; border-radius: 50%; background: #555555"></span><span style="width: 10px; height: 10px; border-radius: 50%; background: #555555"></span><span style="width: 10px; height: 10px; border-radius: 50%; background: #555555"></span></span>
+<span class="num" style="flex: 1; height: 24px; border-radius: 12px; background: #282828; display: flex; align-items: center; padding: 0 12px; font-size: 12px; color: #AAAAAA">youtube.com/account</span>
+<span style="display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: #AAAAAA"><span style="width: 8px; height: 8px; border-radius: 50%; background: #2BA640"></span>Live</span>
+</div>
+<div style="height: 300px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: linear-gradient(180deg,#181818,#0F0F0F)">
+<span style="width: 72px; height: 72px; border-radius: 50%; background: #7B61C7; display: flex; align-items: center; justify-content: center; font-size: 32px; font-weight: 500">S</span>
+<span style="font-size: 16px; font-weight: 500">Spare Test Account</span>
+<span style="font-size: 13px; color: #AAAAAA">Signed in · personal account (not a brand channel)</span>
+</div>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<button type="button" class="pill"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21 2H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h7v2H8v2h8v-2h-2v-2h7c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H3V4h18v12z"></path></svg>Open full screen</button>
+<button type="button" class="pill"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"></path></svg>Check again</button>
+</div>
+</div>
+
+<aside aria-label="Checks" style="flex: 1 1 300px; min-width: 0; align-self: flex-start; background: #1F1F1F; border-radius: 4px; padding: 16px 18px; display: flex; flex-direction: column">
+<h2 style="margin: 0 0 6px; font-size: 16px; line-height: 24px; font-weight: 500">Before you start</h2>
+<div class="ck"><svg width="24" height="24" viewBox="0 0 24 24" fill="#2BA640" aria-hidden="true"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"></path></svg><div style="display: flex; flex-direction: column; min-width: 0"><span style="font-weight: 500">Signed in</span><span style="font-size: 13px; color: #AAAAAA">Spare Test Account</span></div></div>
+<div class="ck"><svg width="24" height="24" viewBox="0 0 24 24" fill="#2BA640" aria-hidden="true"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"></path></svg><div style="display: flex; flex-direction: column; min-width: 0"><span style="font-weight: 500">Right identity</span><span style="font-size: 13px; color: #AAAAAA">Personal account, history goes here</span></div></div>
+<div class="ck"><svg width="24" height="24" viewBox="0 0 24 24" fill="#2BA640" aria-hidden="true"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"></path></svg><div style="display: flex; flex-direction: column; min-width: 0"><span style="font-weight: 500">Watch history is on</span><span style="font-size: 13px; color: #AAAAAA">Paused history would lose every item</span></div></div>
+<div class="ck"><svg width="24" height="24" viewBox="0 0 24 24" fill="#2BA640" aria-hidden="true"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"></path></svg><div style="display: flex; flex-direction: column; min-width: 0"><span style="font-weight: 500">Search history is on</span><span style="font-size: 13px; color: #AAAAAA"></span></div></div>
+<div class="ck"><svg width="24" height="24" viewBox="0 0 24 24" fill="#FDD663" aria-hidden="true"><path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"></path></svg><div style="display: flex; flex-direction: column; min-width: 0"><span style="font-weight: 500">No YouTube Premium</span><span style="font-size: 13px; color: #AAAAAA">Ads add ~10 s per video. Turn on Premium for the real run.</span></div></div>
+<div class="ck" style="flex-direction: column; gap: 8px">
+<span style="font-weight: 500">When to run</span>
+<label style="display: flex; gap: 10px; align-items: center"><input type="radio" name="when" checked style="width: 18px; height: 18px; margin: 0; accent-color: #3EA6FF">Start now</label>
+<label style="display: flex; gap: 10px; align-items: center"><input type="radio" name="when" style="width: 18px; height: 18px; margin: 0; accent-color: #3EA6FF">Only 01:00 – 08:00</label>
+</div>
+</aside>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 24px; border-top: 1px solid #3E3E3E">
+<span style="flex: 1; font-size: 13px; color: #AAAAAA"><span class="num" style="color: #FFFFFF">43,884</span> items · about 11 days · you can pause any time</span>
+<a href="S-Rules.dc.html" style="display: inline-flex; align-items: center; height: 36px; padding: 0 16px; border-radius: 18px; color: #3EA6FF; font-weight: 500; text-decoration: none">Back</a>
+<a href="S-Run.dc.html" style="display: inline-flex; align-items: center; height: 36px; padding: 0 20px; border-radius: 18px; background: #3EA6FF; color: #0F0F0F; font-weight: 500; text-decoration: none">Start migration</a>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
