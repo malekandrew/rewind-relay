@@ -18,6 +18,7 @@ import {
   updateJob,
   type Db,
   type Entry,
+  type EventRow,
   type Level,
 } from '../store/db.js';
 import { replayPost } from './handlers/post.js';
@@ -55,7 +56,14 @@ export interface RunOptions {
   /** For tests: replaces real waiting. */
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
   now?: () => Date;
+  /** Live progress for the dashboard: log events, the item being replayed, its current step. */
+  onUpdate?: (u: RunnerUpdate) => void;
 }
+
+export type RunnerUpdate =
+  | { type: 'event'; event: EventRow }
+  | { type: 'item'; entryId: number }
+  | { type: 'step'; entryId: number; message: string };
 
 export interface RunSummary {
   processed: number;
@@ -104,7 +112,8 @@ export async function runJob(db: Db, jobRef: number | string, target: ReplayTarg
   const signal = opts.signal;
   const out = opts.log ?? (() => {});
   const ev = (level: Level, msg: string, entryId: number | null = null) => {
-    addEvent(db, job.id, level, msg, entryId);
+    const event = addEvent(db, job.id, level, msg, entryId);
+    opts.onUpdate?.({ type: 'event', event });
     out(`${level === 'info' ? '' : level.toUpperCase() + ' '}${msg}`);
   };
   const pause = (reason: string): RunSummary['stop'] => {
@@ -184,10 +193,14 @@ export async function runJob(db: Db, jobRef: number | string, target: ReplayTarg
       }
 
       markInProgress(db, e.id);
+      opts.onUpdate?.({ type: 'item', entryId: e.id });
       ev('info', `#${e.seq} ${describe(e)} (from ${e.source_time.slice(0, 10)})`, e.id);
       let r: HandlerResult;
       try {
-        r = await withTimeout(target.replay(e, s, (m) => out(`    ${m}`)), ITEM_TIMEOUT_MS, 'item');
+        r = await withTimeout(target.replay(e, s, (m) => {
+            out(`    ${m}`);
+            opts.onUpdate?.({ type: 'step', entryId: e.id, message: m });
+          }), ITEM_TIMEOUT_MS, 'item');
       } catch (err) {
         const msg = (err as Error).message;
         if (msg.startsWith('Chrome connection lost')) {
@@ -240,7 +253,7 @@ export async function runJob(db: Db, jobRef: number | string, target: ReplayTarg
       status: 'paused',
       pause_reason: summary.stop === 'limit' ? `Stopped after ${opts.limit} item(s) (--limit)` : 'Stopped by user',
     });
-    ev('info', `run ${summary.stop === 'limit' ? 'reached its limit' : 'stopped'}; resume with rr run`);
+    ev('info', `run ${summary.stop === 'limit' ? 'reached its limit' : 'stopped'}; resuming continues with the next item`);
     return summary;
   } catch (err) {
     summary.stop = pause(`Runner error: ${(err as Error).message}`);

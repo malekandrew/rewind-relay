@@ -2,10 +2,18 @@
 # Launch real Chrome, not through an automation library, with no automation flags (PLAN §8).
 # DevTools listens on 127.0.0.1 only and is never published outside the container.
 set -eu
-PROFILE_DIR="/data/profiles/${RR_PROFILE:-test}"
+# The profile: what the service asked for (it writes /data/chrome-profile, then closes Chrome so
+# supervisord starts it again), else $RR_PROFILE. chrome.sh reports the one it starts with.
+PROFILE="${RR_PROFILE:-test}"
+if [ -s /data/chrome-profile ]; then
+  WANTED=$(head -c 64 /data/chrome-profile | tr -cd 'A-Za-z0-9_-')
+  [ -n "$WANTED" ] && PROFILE="$WANTED"
+fi
+PROFILE_DIR="/data/profiles/$PROFILE"
 mkdir -p "$PROFILE_DIR"
 # A crash or kill leaves a stale lock that stops Chrome from starting again.
 rm -f "$PROFILE_DIR/SingletonLock" "$PROFILE_DIR/SingletonSocket" "$PROFILE_DIR/SingletonCookie"
+echo "$PROFILE" > /tmp/rr-chrome-profile
 
 set -- \
   --user-data-dir="$PROFILE_DIR" \

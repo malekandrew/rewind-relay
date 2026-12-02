@@ -1,27 +1,29 @@
 // Job commands for `rr` (M1): create, import, settings, preview, run, entries, skip/retry, log.
 
-import { existsSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { basename } from 'node:path';
+import { activeProfile } from './browser/chrome.js';
+import { acquireLock } from './engine/lock.js';
 import { browserTarget, runJob } from './engine/runner.js';
 import { applyPlan } from './planner/plan.js';
 import { estimateSeconds, formatDuration } from './planner/estimate.js';
 import { parseSettingArgs, PLAN_KEYS, Settings } from './settings.js';
 import {
   createJob,
-  importItems,
   jobStats,
   listJobs,
   mustGetJob,
   openDb,
   recentEvents,
   retryEntries,
+  queryEntries,
   setUserSkip,
-  sha256,
   updateJob,
   type Db,
   type Entry,
+  type EntryStatus,
 } from './store/db.js';
-import { parseTakeout } from './takeout/parse.js';
+import { importTakeoutFile } from './takeout/import.js';
 
 export const JOB_USAGE = `
   job create <name> [--profile p]   new migration job (profile = Chrome profile, default $RR_PROFILE or "test")
@@ -108,30 +110,6 @@ function printEntries(rows: Entry[]) {
   }
 }
 
-/** Single-runner lock, so two `rr run` never drive the same Chrome. */
-function acquireLock(): () => void {
-  const lock = join(dirname(dbPath()), 'rr-run.lock');
-  if (existsSync(lock)) {
-    const pid = Number(readFileSync(lock, 'utf8'));
-    let alive = false;
-    try {
-      process.kill(pid, 0);
-      alive = pid !== process.pid;
-    } catch {
-      /* stale */
-    }
-    if (alive) throw new Error(`another rr run is active (pid ${pid}); stop it first`);
-  }
-  writeFileSync(lock, String(process.pid));
-  return () => {
-    try {
-      unlinkSync(lock);
-    } catch {
-      /* already gone */
-    }
-  };
-}
-
 export async function jobCommand(cmd: string, args: string[], cdp: { host: string; port: number }): Promise<number | null> {
   const known = ['job', 'import', 'settings', 'preview', 'run', 'entries', 'skip', 'unskip', 'retry', 'log'];
   if (!known.includes(cmd)) return null;
@@ -165,27 +143,14 @@ export async function jobCommand(cmd: string, args: string[], cdp: { host: strin
         const job = mustGetJob(db, need(args.shift(), 'job'));
         if (!args.length) throw new Error('import needs at least one file');
         for (const f of args) {
-          const buf = readFileSync(f);
-          const parsed = parseTakeout(JSON.parse(buf.toString('utf8')));
-          let items = parsed.items;
-          if (since) items = items.filter((i) => i.sourceTime >= new Date(since).toISOString());
-          if (until) items = items.filter((i) => i.sourceTime < new Date(until).toISOString());
-          const counts: Record<string, number> = { invalid: parsed.invalid, kept: items.length, inFile: parsed.items.length };
-          for (const i of items) {
-            const k = i.importSkip ?? `${i.kind}${i.source === 'music' ? ':music' : ''}`;
-            counts[k] = (counts[k] ?? 0) + 1;
-          }
-          // The window is part of the file's identity: a different window is a different import.
-          const hash = sha256(Buffer.concat([buf, Buffer.from(`|${since ?? ''}|${until ?? ''}`)]));
-          const r = importItems(db, job.id, { filename: basename(f), sha256: hash, kind: parsed.fileKind }, items, counts);
-          if (r.duplicateFile) say(`${basename(f)}: already imported, nothing to do`);
+          const r = importTakeoutFile(db, job.id, readFileSync(f), basename(f), { since, until });
+          if (r.duplicateFile) say(`${r.filename}: already imported, nothing to do`);
           else
             say(
-              `${basename(f)} (${parsed.fileKind}): ${r.added} added, ${r.alreadyPresent} already present` +
-                `${parsed.invalid ? `, ${parsed.invalid} unreadable` : ''} · ${JSON.stringify(counts)}`,
+              `${r.filename} (${r.fileKind}): ${r.added} added, ${r.alreadyPresent} already present` +
+                `${r.counts.invalid ? `, ${r.counts.invalid} unreadable` : ''} · ${JSON.stringify(r.counts)}`,
             );
         }
-        applyPlan(db, job.id, mustGetJob(db, job.id).settings);
         if (job.status === 'draft' || job.status === 'completed') updateJob(db, job.id, { status: 'ready' });
         say();
         printPreview(db, String(job.id));
@@ -215,10 +180,12 @@ export async function jobCommand(cmd: string, args: string[], cdp: { host: strin
       case 'run': {
         const limitArg = takeFlag(args, '--limit');
         const job = mustGetJob(db, need(args[0], 'job'));
-        const chromeProfile = process.env.RR_PROFILE;
+        const chromeProfile = activeProfile();
         if (chromeProfile && chromeProfile !== job.profile)
-          throw new Error(`job uses Chrome profile "${job.profile}" but Chrome runs "${chromeProfile}" (set RR_PROFILE and restart)`);
-        const release = acquireLock();
+          throw new Error(
+            `job uses Chrome profile "${job.profile}" but Chrome runs "${chromeProfile}" (start it from the dashboard, which switches profiles)`,
+          );
+        const release = acquireLock(dbPath());
         const ac = new AbortController();
         const stop = (sig: string) => {
           if (ac.signal.aborted) process.exit(130);
@@ -247,12 +214,7 @@ export async function jobCommand(cmd: string, args: string[], cdp: { host: strin
         const kind = takeFlag(args, '--kind');
         const limit = Number(takeFlag(args, '--limit') ?? 30);
         const job = mustGetJob(db, need(args[0], 'job'));
-        const where = ['job_id = @job'];
-        if (status) where.push('status = @status');
-        if (kind) where.push('kind = @kind');
-        const rows = db
-          .prepare(`SELECT * FROM entries WHERE ${where.join(' AND ')} ORDER BY seq, id LIMIT @limit`)
-          .all({ job: job.id, status, kind, limit }) as Entry[];
+        const { rows } = queryEntries(db, job.id, { status: status as EntryStatus | undefined, kind }, 0, limit);
         printEntries(rows);
         return 0;
       }

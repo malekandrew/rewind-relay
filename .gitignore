@@ -1,6 +1,6 @@
 # Personal data: never commit Google Takeout exports (this repo is public)
-takeout/
-Takeout/
+/takeout/
+/Takeout/
 *watch-history*
 *search-history*
 *.zip

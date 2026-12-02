@@ -2,9 +2,10 @@
 
 > Replay your YouTube watch and search history from one Google account into another.
 
-**Status:** in development. The replay engine and the `rr` command line work
-([M0](docs/M0.md), [M1](docs/M1.md)). Next: the web dashboard (M2). Screenshots will be added
-once it exists.
+**Status:** in development. The replay engine and the web dashboard work
+([M0](docs/M0.md), [M1](docs/M1.md), [M2](docs/M2.md)). Next: notifications and spot checks (M3).
+
+![Migration dashboard](docs/screenshots/dashboard.png)
 
 ## What it is, and what it isn't
 
@@ -40,19 +41,36 @@ tool can't recreate it.
    histories take days. Pacing presets range from cautious to unlimited, and every value can be
    changed.
 
-## Quick start (command line, for now)
+## Quick start
 
 ```sh
-docker compose up -d --build          # noVNC on http://<host>:6080/vnc.html
-# Sign in to the target account in the Chrome window shown in noVNC, then turn autoplay off.
-# Put your Takeout files in ./data/takeout/
-docker exec rewind-relay rr job create main
-docker exec rewind-relay rr import main /data/takeout/watch-history.json /data/takeout/search-history.json
-docker exec rewind-relay rr preview main   # what will be replayed, and how long it will take
-docker exec rewind-relay rr run main
+cp .env.example .env                  # set RR_PASSWORD (the dashboard password) and TZ
+docker compose up -d --build
 ```
 
-`docker exec rewind-relay rr help` lists every command and setting.
+Open `http://<host>:8080` from a computer or phone on the same network and sign in with
+`RR_PASSWORD`. Then **New migration**:
+
+1. **Import.** Add your Takeout `.zip` (or `watch-history.json` / `search-history.json`). Zips
+   are opened in your browser and only the history files are uploaded. Optionally limit the
+   date range.
+2. **Rules.** Choose what to replay (videos, Music, searches, posts) and how fast. Presets range
+   from cautious to unlimited, and every value can be changed, even mid-run.
+3. **Account.** Sign in to the **new** account in the server's own Chrome, shown live in the
+   page. The checks confirm you're signed in, which channel it is, and that watch history is on.
+   Press **Use … for this migration**.
+4. **Start.** The dashboard shows the video being replayed, progress, an estimate, and every
+   item's result. Pause and resume any time; a restart picks up where it left off.
+
+| Migrations | Rules & pacing | Entries | On a phone |
+|---|---|---|---|
+| ![Home](docs/screenshots/home.png) | ![Rules](docs/screenshots/rules.png) | ![Entries](docs/screenshots/entries.png) | ![Phone](docs/screenshots/phone-paused.png) |
+
+Screenshots use made-up data.
+
+**Command line.** Everything also works with `rr` inside the container
+(`docker exec rewind-relay rr help`). The dashboard and `rr run` share a lock, so only one
+replays at a time.
 
 ## Before you run it
 
@@ -65,15 +83,16 @@ docker exec rewind-relay rr run main
 - **It's automation.** Replaying thousands of videos is a grey area under YouTube's terms, and
   heavy pacing could trigger bot checks. The tool pauses on its own if one appears. Use it on
   your own accounts.
-- **Keep it private.** The Chrome profile holds a signed-in Google session, so keep noVNC (and
-  later the dashboard) on your LAN or a VPN. Never expose it to the internet.
+- **Keep it private.** The Chrome profile holds a signed-in Google session, so keep the
+  dashboard (port 8080) on your LAN or a VPN, with a strong `RR_PASSWORD`. Never expose it to
+  the internet.
 
 ## More
 
 - [docs/BACKGROUND.md](docs/BACKGROUND.md): Takeout format and edge cases, design decisions,
   risks, early tests
 - [docs/PLAN.md](docs/PLAN.md): technical plan, replay recipe, pacing, milestones
-- [docs/M0.md](docs/M0.md), [docs/M1.md](docs/M1.md): test results
+- [docs/M0.md](docs/M0.md), [docs/M1.md](docs/M1.md), [docs/M2.md](docs/M2.md): test results
 
 ## License
 

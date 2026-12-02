@@ -11,11 +11,15 @@ services:
     security_opt:
       - seccomp=./docker/chrome-seccomp.json
     shm_size: 1gb            # Chrome needs more than Docker's default 64 MB /dev/shm
+    stop_grace_period: 60s   # the current item finishes; the run resumes on the next start
     environment:
       VNC_PASSWORD: ${VNC_PASSWORD:?set VNC_PASSWORD in .env}
+      RR_PASSWORD: ${RR_PASSWORD:-}   # dashboard password; falls back to VNC_PASSWORD
+      TZ: ${TZ:-UTC}                  # quiet hours use this time zone
       RR_PROFILE: ${RR_PROFILE:-test}
       CHROME_NO_SANDBOX: ${CHROME_NO_SANDBOX:-0}
     ports:
-      - "6080:6080"          # noVNC. Keep this on the LAN / tailnet only.
+      - "8080:8080"          # Dashboard (includes the live browser). LAN / VPN only.
+      - "6080:6080"          # Direct noVNC (optional; the dashboard has it built in). LAN / VPN only.
     volumes:
       - ./data:/data         # Chrome profiles (live Google sessions). Never commit.

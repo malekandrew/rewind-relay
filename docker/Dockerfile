@@ -9,6 +9,7 @@ WORKDIR /app
 COPY package.json package-lock.json tsconfig.json ./
 RUN npm ci
 COPY src ./src
+COPY web ./web
 RUN npm run build && npm prune --omit=dev
 
 FROM node:22-bookworm-slim
@@ -16,7 +17,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates curl gnupg \
       xvfb x11vnc novnc websockify \
-      pulseaudio supervisor \
+      pulseaudio supervisor tzdata \
       fonts-liberation fonts-noto-color-emoji fonts-noto-cjk \
  && curl -fsSL https://dl.google.com/linux/linux_signing_key.pub \
       | gpg --dearmor -o /usr/share/keyrings/google-chrome.gpg \
@@ -31,6 +32,7 @@ ENV RR_USER=node \
     XDG_RUNTIME_DIR=/tmp/runtime-node \
     PULSE_SERVER=unix:/tmp/runtime-node/pulse/native \
     RR_PROFILE=test \
+    RR_MANAGE_CHROME=1 \
     SCREEN=1280x800x24
 
 WORKDIR /app
@@ -46,6 +48,6 @@ RUN printf '#!/bin/sh\nif [ "$(id -u)" = 0 ]; then exec setpriv --reuid=node --r
  && ln -sf /usr/share/novnc/vnc.html /usr/share/novnc/index.html
 
 VOLUME /data
-EXPOSE 6080
+EXPOSE 8080 6080
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 CMD ["/usr/bin/supervisord", "-n", "-c", "/etc/supervisor/supervisord.conf"]

@@ -8,7 +8,10 @@ This document covers *how* the tool is structured and built, and what the dashbo
 - **Where things stand (2026-12-02):** plan and dashboard design (§7a, v3 "Studio feel")
   approved. **M0 passed** (`docs/M0.md`): sign-in through noVNC works. **M1 passed**
   (`docs/M1.md`): import, plan, SQLite store, resumable `rr run`; a 50-item live run with a
-  container kill came back complete and in order.
+  container kill came back complete and in order. **M2 built** (`docs/M2.md`): the dashboard on
+  `:8080` runs the whole flow (upload → rules → sign in and confirm → start / pause / resume,
+  resume on boot); live-tested on the test account. Still to do by hand: tap through it on a
+  real phone, and sign in to a fresh profile through the embedded viewer.
 - **Watch recipe (§6.2), current:** autoplay off → real-click Skip on ads → play ~4 s → seek
   to `duration - 3`, play out → real mouse moves over the player while it plays → 1 s at the
   end → leave via a real click on the YouTube logo. `done` requires the `final=1` watchtime
@@ -17,31 +20,25 @@ This document covers *how* the tool is structured and built, and what the dashbo
 - **Pacing (§6.6):** every value is a per-job setting, changeable mid-run; presets
   cautious / balanced / **fast (default)** / unlimited; caps of 0 = no limit. Owner's rule:
   faster is better as long as YouTube doesn't push back.
-- **Next step: M2, the dashboard** (§7, §7a, §9). Build on what exists, don't re-implement:
-  - `src/store/db.ts` (all data access), `src/planner/plan.ts` (`applyPlan` after imports,
-    toggle changes, skip/unskip, retry), `src/settings.ts` (zod schema, `PACING_PRESETS`),
-    `src/planner/estimate.ts` (ETA), `src/takeout/parse.ts` (uploads).
-  - `src/engine/runner.ts`: `runJob(db, job, target, { signal, log })` with
-    `browserTarget(cdp, log)`. Today only `rr run` starts it; M2's service (`src/main.ts`)
-    must own it: start / pause (abort the signal) / resume from the API, **resume a job that
-    was `running` on boot**, one runner at a time (see the lock in `src/jobs-cli.ts`), and
-    push progress over SSE (the runner's `log` callback + the `events` table).
-  - `src/jobs-cli.ts` shows every operation the UI needs (import with time window, settings,
-    preview counts, entries filters, skip/retry) as working code.
-  - Live screenshot: `BrowserDriver.screenshot()` (a second CDP connection is fine).
-  - Identity: the runner captures `expected_identity` on the first run; §7's "Confirm
-    account" step should set it explicitly instead.
+- **Next step: M3, hardening** (§9). What M2 added, to build on:
+  - `src/main.ts` + `src/server/service.ts`: the service owns the one runner (start / pause /
+    resume on boot), sharing the run lock (`src/engine/lock.ts`) with `rr run`. Runner progress
+    reaches the UI through `RunOptions.onUpdate` → SSE `/api/stream`.
+  - `src/server/app.ts`: REST API, screenshot, noVNC behind the dashboard login.
+  - `src/browser/chrome.ts`: Chrome profile per job (service writes `/data/chrome-profile`, closes
+    Chrome, supervisord restarts it) and `checkAccount` (email, brand, avatar, history on/off).
+  - `web/`: the dashboard (React + Vite). Notifications show "Coming in a later version" in
+    Server health; there's no "skip the item in progress" yet.
 - **Where it runs during development:** any machine can build and unit-test (`npm test`,
-  39 tests). Live tests need the Docker container with Chrome signed in to the **test
-  account** (`docker compose up -d --build`; noVNC on :6080; `docker exec rewind-relay rr …`).
+  44 tests). Live tests need the Docker container with Chrome signed in to the **test
+  account** (`docker compose up -d --build`; dashboard on :8080; `docker exec rewind-relay rr …`).
   Environment-specific details (host, password location, test job, browser extensions) are in
   the git-ignored `docs/private/NOTES.md`.
 - **Rules that always apply:** the repo is public (MIT). Never commit Takeout files, the SQLite
   database, Chrome profiles, credentials or personal history (§11, `.gitignore`). Test fixtures
   are synthetic.
-- **Dashboard work (M2):** build from §7a and the reference files in `docs/design/v3/`. When it
-  works, add real dashboard screenshots to the README (no personal data in them) and replace its
-  CLI quick start with the dashboard flow.
+- **Dashboard changes:** follow §7a and `docs/design/v3/`. README screenshots in
+  `docs/screenshots/` use synthetic data only.
 
 ---
 
@@ -389,7 +386,7 @@ google-chrome --user-data-dir=/data/profiles/<job> --remote-debugging-port=9222
 |---|---|---|
 | **M0** ✅ go | **Browser spike**: Docker image with Chrome + Xvfb + noVNC + audio; `rr replay-one <videoId>` and `rr search-one "<q>"` over the DevTools Protocol | You sign in through noVNC **without Google blocking it**. One video registers with a full bar and one search registers, both on the **test account**. **This is the go/no-go milestone.** |
 | **M1** ✅ | Core: importer, planner, SQLite store, runner with resume, CLI `rr run` | A run of ~50 mixed items on the test account; kill and restart the container mid-run; history order and completeness are right. |
-| **M2** | Dashboard: jobs, upload, preview, browser setup, run view, entries, settings, auth, SSE | The whole flow works from a phone, with no CLI needed. README has real screenshots. |
+| **M2** ✅ | Dashboard: jobs, upload, preview, browser setup, run view, entries, settings, auth, SSE | The whole flow works from a phone, with no CLI needed. README has real screenshots. |
 | **M3** | Hardening: guards, circuit breaker, spot checks, pacing, notifications, Music, posts, live streams, Shorts | A several-hour run on the test account with no babysitting. Forced failures (sign-out, history paused) pause the job correctly. |
 | **M4** | Deploy to a home server | It survives a host reboot and resumes on its own. Then: the real migration, after any channel move. |
 

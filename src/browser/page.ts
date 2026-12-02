@@ -192,3 +192,42 @@ export const CHALLENGE = `(() => {
   if (document.querySelector('iframe[src*="recaptcha"]')) return 'captcha';
   return null;
 })()`;
+
+/** On any youtube.com page: the avatar the top bar shows (null when signed out). */
+export const AVATAR_URL = `(() => {
+  const s = JSON.stringify((window.ytInitialData && window.ytInitialData.topbar) || {});
+  const m = s.match(/"topbarMenuButtonRenderer":\\{"avatar":\\{"thumbnails":\\[\\{"url":"([^"]+)"/);
+  return m ? m[1] : null;
+})()`;
+
+export interface AccountPage {
+  /** "Signed in as <email>" on youtube.com/account. */
+  email: string | null;
+  /** The channel's name, when the account (or brand account) has one. */
+  channelName: string | null;
+}
+
+/** On youtube.com/account. Goes by structure, not wording, so other UI languages work. */
+export const ACCOUNT_PAGE = `(() => {
+  const d = window.ytInitialData || {};
+  const s = JSON.stringify(d);
+  const em = s.match(/"pageIntroductionRenderer":\\{.*?"bodyText":\\{"runs":\\[(.*?)\\]\\}/);
+  let email = null;
+  if (em) { const m = em[1].match(/[^"\\s]+@[^"\\s]+\\.[a-z]{2,}/i); if (m) email = m[0]; }
+  let channelName = null;
+  const ch = s.match(/"channelOptionsRenderer":\\{(?:(?!"links").)*?"title":\\{(?:"simpleText":"([^"]+)"|"runs":\\[\\{"text":"([^"]+)")/);
+  if (ch) channelName = ch[1] || ch[2] || null;
+  return { email, channelName };
+})()`;
+
+/**
+ * On /feed/history: 'on' when the page offers "Pause watch history", 'off' when it offers to
+ * turn it back on, null when neither shows (layout changed: check by hand).
+ */
+export const HISTORY_STATE = `(() => {
+  const s = JSON.stringify(window.ytInitialData || {});
+  const types = [...s.matchAll(/LOCAL_WATCH_HISTORY_COMMAND_TYPE_([A-Z_]+)/g)].map((m) => m[1]);
+  if (types.includes('PAUSE')) return 'on';
+  if (types.some((t) => t === 'RESUME' || t === 'UNPAUSE' || t === 'ENABLE' || t === 'TURN_ON')) return 'off';
+  return null;
+})()`;

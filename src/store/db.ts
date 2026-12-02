@@ -17,6 +17,8 @@ export interface Job {
   settings: Settings;
   profile: string;
   expected_identity: string | null;
+  /** What the user confirmed on the Account step: name, handle, avatar (JSON). */
+  identity_json: string | null;
   pause_reason: string | null;
 }
 
@@ -99,6 +101,8 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX events_job ON events (job_id, id);
   `,
+  // M2: the account the user confirmed on the dashboard (display only; the guard uses expected_identity).
+  `ALTER TABLE jobs ADD COLUMN identity_json TEXT;`,
 ];
 
 export function openDb(path: string): Db {
@@ -157,7 +161,7 @@ export function listJobs(db: Db): Job[] {
 export function updateJob(
   db: Db,
   id: number,
-  patch: Partial<Pick<Job, 'status' | 'settings' | 'expected_identity' | 'pause_reason'>>,
+  patch: Partial<Pick<Job, 'name' | 'status' | 'settings' | 'expected_identity' | 'identity_json' | 'pause_reason'>>,
 ): void {
   const sets: string[] = [];
   const vals: unknown[] = [];
@@ -171,6 +175,10 @@ export function updateJob(
     }
   }
   if (sets.length) db.prepare(`UPDATE jobs SET ${sets.join(', ')} WHERE id = ?`).run(...vals, id);
+}
+
+export function deleteJob(db: Db, id: number): void {
+  db.prepare('DELETE FROM jobs WHERE id = ?').run(id);
 }
 
 // ---- imports --------------------------------------------------------------
@@ -305,26 +313,141 @@ export function retryEntries(db: Db, jobId: number, ids: number[] | 'failed'): n
 
 export type Level = 'info' | 'warn' | 'error';
 
-export function addEvent(db: Db, jobId: number | null, level: Level, message: string, entryId: number | null = null): void {
-  db.prepare('INSERT INTO events (job_id, entry_id, ts, level, message) VALUES (?, ?, ?, ?, ?)').run(
-    jobId,
-    entryId,
-    now(),
-    level,
-    message,
-  );
+export interface EventRow {
+  id: number;
+  job_id: number | null;
+  entry_id: number | null;
+  ts: string;
+  level: Level;
+  message: string;
 }
 
-export function recentEvents(db: Db, jobId: number, limit = 50) {
+export function addEvent(db: Db, jobId: number | null, level: Level, message: string, entryId: number | null = null): EventRow {
+  const ts = now();
+  const id = Number(
+    db.prepare('INSERT INTO events (job_id, entry_id, ts, level, message) VALUES (?, ?, ?, ?, ?)').run(jobId, entryId, ts, level, message)
+      .lastInsertRowid,
+  );
+  return { id, job_id: jobId, entry_id: entryId, ts, level, message };
+}
+
+/** The newest `limit` events, oldest first; `beforeId` pages further back. */
+export function recentEvents(db: Db, jobId: number, limit = 50, beforeId?: number): EventRow[] {
   return (
-    db.prepare('SELECT * FROM events WHERE job_id = ? ORDER BY id DESC LIMIT ?').all(jobId, limit) as {
-      id: number;
-      entry_id: number | null;
-      ts: string;
-      level: Level;
-      message: string;
-    }[]
+    db
+      .prepare('SELECT * FROM events WHERE job_id = ? AND id < ? ORDER BY id DESC LIMIT ?')
+      .all(jobId, beforeId ?? Number.MAX_SAFE_INTEGER, limit) as EventRow[]
   ).reverse();
+}
+
+// ---- entry queries (dashboard + CLI) --------------------------------------
+
+export interface EntryFilter {
+  status?: EntryStatus | undefined;
+  kind?: string | undefined;
+  source?: string | undefined;
+  /** Text search over title, channel, query and video id. */
+  q?: string | undefined;
+}
+
+function entryWhere(jobId: number, f: EntryFilter, skip: (keyof EntryFilter)[] = []) {
+  const where = ['job_id = @job'];
+  const params: Record<string, unknown> = { job: jobId };
+  if (f.status && !skip.includes('status')) {
+    where.push('status = @status');
+    params.status = f.status;
+  }
+  if (f.kind && !skip.includes('kind')) {
+    where.push('kind = @kind');
+    params.kind = f.kind;
+  }
+  if (f.source && !skip.includes('source')) {
+    where.push('source = @source');
+    params.source = f.source;
+  }
+  if (f.q?.trim() && !skip.includes('q')) {
+    where.push("(title LIKE @q ESCAPE '\\' OR channel LIKE @q ESCAPE '\\' OR query LIKE @q ESCAPE '\\' OR video_id = @qraw)");
+    params.q = `%${f.q.trim().replace(/[\\%_]/g, (c) => '\\' + c)}%`;
+    params.qraw = f.q.trim();
+  }
+  return { sql: where.join(' AND '), params };
+}
+
+export function queryEntries(db: Db, jobId: number, f: EntryFilter, offset = 0, limit = 30) {
+  const w = entryWhere(jobId, f);
+  const rows = db
+    .prepare(`SELECT * FROM entries WHERE ${w.sql} ORDER BY seq, id LIMIT @limit OFFSET @offset`)
+    .all({ ...w.params, limit, offset }) as Entry[];
+  const total = (db.prepare(`SELECT COUNT(*) n FROM entries WHERE ${w.sql}`).get(w.params) as { n: number }).n;
+  // Counts per status for the filter chips: same filters except the status itself.
+  const ws = entryWhere(jobId, f, ['status']);
+  const byStatus: Record<string, number> = {};
+  for (const r of db.prepare(`SELECT status, COUNT(*) n FROM entries WHERE ${ws.sql} GROUP BY status`).all(ws.params) as {
+    status: string;
+    n: number;
+  }[])
+    byStatus[r.status] = r.n;
+  return { rows, total, byStatus };
+}
+
+export function getEntry(db: Db, jobId: number, id: number): Entry | undefined {
+  return db.prepare('SELECT * FROM entries WHERE job_id = ? AND id = ?').get(jobId, id) as Entry | undefined;
+}
+
+export function currentEntry(db: Db, jobId: number): Entry | undefined {
+  return db.prepare("SELECT * FROM entries WHERE job_id = ? AND status = 'in_progress' ORDER BY started_at DESC LIMIT 1").get(jobId) as
+    | Entry
+    | undefined;
+}
+
+/** The next few pending items, in replay order. */
+export function upcoming(db: Db, jobId: number, limit = 1): Entry[] {
+  return db.prepare("SELECT * FROM entries WHERE job_id = ? AND status = 'pending' ORDER BY seq, id LIMIT ?").all(jobId, limit) as Entry[];
+}
+
+/** Items finished per hour for the last `hours` hours, oldest first (done + failed + skipped by the engine). */
+export function hourlyCounts(db: Db, jobId: number, nowMs = Date.now(), hours = 24): number[] {
+  const start = Math.floor(nowMs / 3_600_000) * 3_600_000 - (hours - 1) * 3_600_000;
+  const out = new Array<number>(hours).fill(0);
+  const rows = db
+    .prepare(
+      `SELECT finished_at FROM entries WHERE job_id = ? AND finished_at >= ? AND status IN ('done', 'failed', 'skipped')`,
+    )
+    .all(jobId, new Date(start).toISOString()) as { finished_at: string }[];
+  for (const r of rows) {
+    const i = Math.floor((Date.parse(r.finished_at) - start) / 3_600_000);
+    if (i >= 0 && i < hours) out[i]!++;
+  }
+  return out;
+}
+
+export function deleteImport(db: Db, jobId: number, importId: number): { deleted: boolean; reason?: string } {
+  const busy = db
+    .prepare("SELECT COUNT(*) n FROM entries WHERE job_id = ? AND import_id = ? AND status IN ('done', 'in_progress', 'failed')")
+    .get(jobId, importId) as { n: number };
+  if (busy.n) return { deleted: false, reason: `${busy.n} item(s) from this file were already replayed` };
+  const r = db.prepare('DELETE FROM imports WHERE job_id = ? AND id = ?').run(jobId, importId);
+  return { deleted: r.changes > 0 };
+}
+
+export interface ImportRow {
+  id: number;
+  kind: string;
+  filename: string;
+  imported_at: string;
+  counts: Record<string, number | string>;
+}
+
+export function listImports(db: Db, jobId: number): ImportRow[] {
+  return (
+    db.prepare('SELECT id, kind, filename, imported_at, counts_json FROM imports WHERE job_id = ? ORDER BY id').all(jobId) as {
+      id: number;
+      kind: string;
+      filename: string;
+      imported_at: string;
+      counts_json: string;
+    }[]
+  ).map(({ counts_json, ...r }) => ({ ...r, counts: JSON.parse(counts_json) }));
 }
 
 // ---- stats ----------------------------------------------------------------
