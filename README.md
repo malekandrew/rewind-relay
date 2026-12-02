@@ -157,4 +157,9 @@ Data for sizing the run (the file itself is never committed):
 46,250 YouTube and 9,057 Music. That is **36,658 unique videos**: 33,038 YouTube and 4,480 Music.
 Also 2,398 ads, 3,695 removed or private videos and 856 community posts. At ~20 s per item, the
 unique videos take ~8.5 days non-stop, or ~5 weeks at 1,000 a day.
-Search history: not analysed yet.
+Search history: 10,571 entries from May 2015 to Dec 2026. Of those, **8,330 are searches**:
+7,815 YouTube, 498 Music and 17 "Ask YouTube". That is 6,366 unique queries, ignoring case and
+spacing. The other 2,241 entries are ads, and the file also holds those. Searches are quick to replay: ~8 s each
+works out to ~14–18 h in total. Two quirks:
+- "Ask YouTube" entries have no `titleUrl`. The query appears only in the title ("Searched for …").
+- Search history starts in 2015, two years before watch history (2017).
