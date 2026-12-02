@@ -5,16 +5,37 @@ This document covers *how* the tool is structured and built, and what the dashbo
 
 ## 0. Start here (for a new session)
 
-- **Where things stand:** this plan and the dashboard design (§7a, v3 "Studio feel") are
-  approved. **M0 passed (go), 2026-12-02:** sign-in through noVNC works, and an automated watch
-  and search register on the test account with a full red bar. The watch recipe changed (§6.2).
-  Details: `docs/M0.md`.
-- **M1 passed, 2026-12-02** (`docs/M1.md`): import, plan, SQLite store, resumable `rr run`;
-  50-item live run with a container kill; all replayed videos in history, in order.
-- **Next step:** milestone **M2** (§9): the dashboard (§7, §7a), on top of the M1 store and
-  runner.
-- **Where it runs during development:** any machine can build and unit-test. M0's real browser
-  test needs a host where Chrome can sign in to Google (README → Deployment).
+- **Where things stand (2026-12-02):** plan and dashboard design (§7a, v3 "Studio feel")
+  approved. **M0 passed** (`docs/M0.md`): sign-in through noVNC works. **M1 passed**
+  (`docs/M1.md`): import, plan, SQLite store, resumable `rr run`; a 50-item live run with a
+  container kill came back complete and in order.
+- **Watch recipe (§6.2), current:** autoplay off → real-click Skip on ads → play ~4 s → seek
+  to `duration - 3`, play out → real mouse moves over the player while it plays → 1 s at the
+  end → leave via a real click on the YouTube logo. `done` requires the `final=1` watchtime
+  report at the end (without it the history bar is ~10%). ~13 s per video; full bars on
+  every fresh video since the fix. How we got there: `docs/M1.md` → History bar investigation.
+- **Pacing (§6.6):** every value is a per-job setting, changeable mid-run; presets
+  cautious / balanced / **fast (default)** / unlimited; caps of 0 = no limit. Owner's rule:
+  faster is better as long as YouTube doesn't push back.
+- **Next step: M2, the dashboard** (§7, §7a, §9). Build on what exists, don't re-implement:
+  - `src/store/db.ts` (all data access), `src/planner/plan.ts` (`applyPlan` after imports,
+    toggle changes, skip/unskip, retry), `src/settings.ts` (zod schema, `PACING_PRESETS`),
+    `src/planner/estimate.ts` (ETA), `src/takeout/parse.ts` (uploads).
+  - `src/engine/runner.ts`: `runJob(db, job, target, { signal, log })` with
+    `browserTarget(cdp, log)`. Today only `rr run` starts it; M2's service (`src/main.ts`)
+    must own it: start / pause (abort the signal) / resume from the API, **resume a job that
+    was `running` on boot**, one runner at a time (see the lock in `src/jobs-cli.ts`), and
+    push progress over SSE (the runner's `log` callback + the `events` table).
+  - `src/jobs-cli.ts` shows every operation the UI needs (import with time window, settings,
+    preview counts, entries filters, skip/retry) as working code.
+  - Live screenshot: `BrowserDriver.screenshot()` (a second CDP connection is fine).
+  - Identity: the runner captures `expected_identity` on the first run; §7's "Confirm
+    account" step should set it explicitly instead.
+- **Where it runs during development:** any machine can build and unit-test (`npm test`,
+  39 tests). Live tests need the Docker container with Chrome signed in to the **test
+  account** (`docker compose up -d --build`; noVNC on :6080; `docker exec rewind-relay rr …`).
+  Environment-specific details (host, password location, test job, browser extensions) are in
+  the git-ignored `docs/private/NOTES.md`.
 - **Rules that always apply:** the repo is public (MIT). Never commit Takeout files, the SQLite
   database, Chrome profiles, credentials or personal history (§11, `.gitignore`). Test fixtures
   are synthetic.
