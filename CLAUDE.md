@@ -9,8 +9,8 @@ How to export from the source account (e.g. Google Takeout) and how to import or
 ## Status
 
 Plan and dashboard design approved. Read `docs/PLAN.md` §0 "Start here" first.
-M0 (browser spike) is built and smoke-tested signed out; waiting on the sign-in test per
-`docs/M0.md`. Repo is public under MIT: never commit Takeout data.
+M0 (browser spike) passed on the test account (2026-12-02): **go**. Results and the corrected
+watch recipe are in `docs/M0.md`. Next: M1. Repo is public under MIT: never commit Takeout data.
 
 ## Public-repo rules
 

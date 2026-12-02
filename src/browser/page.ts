@@ -121,10 +121,10 @@ export const AUTOPLAY_OFF = `(async () => {
   return s === null ? null : s !== 'true';
 })()`;
 
-/** The proven recipe (README console test #2): seek straight to duration - 1 and play. */
-export const SEEK_TO_END = `(async () => {
+/** Seek to `lead` seconds before the end and play (proven by hand, 2026-12-02 noVNC test). */
+export const seekToEnd = (lead: number) => `(async () => {
   const v = document.querySelector('#movie_player video');
-  v.currentTime = Math.max(0, v.duration - 1);
+  v.currentTime = Math.max(0, v.duration - ${Number(lead)});
   try { await v.play(); } catch (e) { return 'play() rejected: ' + e.message; }
   return 'ok';
 })()`;

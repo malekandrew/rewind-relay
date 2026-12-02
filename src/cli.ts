@@ -13,7 +13,9 @@ const USAGE = `usage: rr <command> [args]
 
   status                     Chrome version and whether DevTools is reachable
   whoami                     open YouTube and show the signed-in identity (ytcfg)
-  replay-one <videoId|url>   replay one watch (seek to end) and check it registered
+  replay-one <videoId|url> [--intro s] [--lead s]
+                             replay one watch: play the first --intro s (default 4), seek to
+                             --lead s before the end (default 3), play out, check it registered
   search-one "<query>"       replay one search and check it loaded signed in
   screenshot [file.png]      save a screenshot of the Chrome tab
 
@@ -49,9 +51,21 @@ async function main(argv: string[]): Promise<number> {
       });
     }
     case 'replay-one': {
+      const num = (flag: string) => {
+        const i = args.indexOf(flag);
+        if (i < 0) return undefined;
+        const v = Number(args[i + 1]);
+        if (!Number.isFinite(v) || v < 0) throw new Error(`${flag} needs a number of seconds`);
+        args.splice(i, 2);
+        return v;
+      };
+      const introSec = num('--intro');
+      const leadSec = num('--lead');
       const id = args[0] ? parseVideoId(args[0]) : null;
       if (!id) throw new Error('replay-one needs a video ID or YouTube URL');
-      const r = await withBrowser((b) => replayWatch(b, id, log));
+      const r = await withBrowser((b) =>
+        replayWatch(b, id, log, { ...(introSec !== undefined && { introSec }), ...(leadSec !== undefined && { leadSec }) }),
+      );
       out(r);
       return r.status === 'failed' ? 1 : 0;
     }

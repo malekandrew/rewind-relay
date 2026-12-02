@@ -183,13 +183,21 @@ move. So:
 **full** progress bar. About 5 s per video, not counting page load and ads. Test B's partial bar
 was most likely because the video had played before the seek, or the history page updated late.
 
+**Automated test (M0, 2026-12-02, test account, Chrome driven over the DevTools Protocol):**
+sign-in through noVNC was allowed, and searches register. Videos always register in history,
+but the red bar depends on how they're played:
+- ~1 s from the start, then seek to `duration - 1`: bar at **~10%**.
+- **~4 s from the start, then seek to `duration - 3` and let it finish: bar at 100%** (first
+  confirmed by hand in the same browser, then automated). This also explains test B.
+
 **Replay recipe for videos (current):**
-1. Open `watch?v=ID` as the target channel.
+1. Open `watch?v=ID` as the target channel, with **autoplay switched off**.
 2. Wait until no ad is playing (`#movie_player.ad-showing` is gone): skip the ad when possible,
    otherwise let it finish.
-3. **Immediately** seek to `duration - 1` and play.
-4. Wait for the `ended` event, plus a few seconds, then move on.
-5. Check the item registered (see Open questions: how to check automatically at scale).
+3. Let it **play ~4 s** from the start.
+4. Seek to `duration - 3` and let it **play out** to the end.
+5. Leave it at the end a few seconds, then move on (~16 s per video without ads).
+6. Check the item registered (YouTube's playback and watch-time requests succeeded).
 
 **Ads are the main unknown for speed.** A skippable ad costs ~5 s, and an unskippable one 15–30 s.
 If the target channel has YouTube Premium, there are no ads. **Recommended: enable Premium on the target account before running Rewind Relay.** The ad handling stays in as a fallback.

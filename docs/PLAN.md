@@ -5,12 +5,12 @@ This document covers *how* the tool is structured and built, and what the dashbo
 
 ## 0. Start here (for a new session)
 
-- **Where things stand:** the replay recipe works by hand (README → Test results). This plan and
-  the dashboard design (§7a, v3 "Studio feel") are approved. **M0 code is built** (Docker image +
-  `rr` CLI) and passed a signed-out smoke test: see `docs/M0.md`.
-- **Next step:** the owner runs the M0 sign-in test (`docs/M0.md` → "The real test"): sign in to
-  the **test account** (§9a) through noVNC, then `rr replay-one` and `rr search-one`. Record
-  go/no-go here and in README → Test results. On go, start M1.
+- **Where things stand:** this plan and the dashboard design (§7a, v3 "Studio feel") are
+  approved. **M0 passed (go), 2026-12-02:** sign-in through noVNC works, and an automated watch
+  and search register on the test account with a full red bar. The watch recipe changed (§6.2).
+  Details: `docs/M0.md`.
+- **Next step:** milestone **M1** (§9): importer, planner, SQLite store, runner with resume,
+  `rr run`.
 - **Where it runs during development:** any machine can build and unit-test. M0's real browser
   test needs a host where Chrome can sign in to Google (README → Deployment).
 - **Rules that always apply:** the repo is public (MIT). Never commit Takeout files, the SQLite
@@ -170,19 +170,24 @@ loop:
 **Every state change is a single SQLite commit.** Killing the container at any moment loses at
 most the item in progress, and that item is retried on resume.
 
-### 6.2 Watch handler: the recipe proven in console tests 1–2
+### 6.2 Watch handler: the recipe proven in the M0 test
 
 1. `Page.navigate` → `https://www.youtube.com/watch?v=<id>` (Music: see §10).
 2. Read the player response (`ytInitialPlayerResponse.playabilityStatus`). If the video isn't
    playable, mark it `skipped` with the reason: private, removed, age-restricted, members-only
    or region-blocked.
-3. Ask the player for the lowest quality, to cut decoding work.
+3. **Switch autoplay off** (`button.ytp-autonav-toggle`; it sticks for the account). Never run
+   with it on: it starts, and logs, the next video. (Lowest quality is not requested for now:
+   changing quality reloads the stream and cancels the seek's `play()`. Revisit in M3.)
 4. **Ads:** while `#movie_player` has the class `ad-showing`, click the skip button if there is
    one, otherwise wait. (With Premium, this never happens.)
 5. Live streams or videos with infinite duration: open for a short time only, then mark `done`
    with a note. To be refined after testing.
-6. **Seek to `duration - 1` straight away and play.**
-7. Wait for the `ended` event plus ~3 s (timeout: e.g. 60 s).
+6. **Play the first ~4 s for real**, then **seek to `duration - 3` and let it play out.** Seeking
+   to `duration - 1` after ~1 s of play registers the watch but leaves the history bar at ~10%;
+   ~4 s + the last ~3 s gives a full bar (`docs/M0.md`). Both numbers are settings.
+7. Wait for the real end (the ad shares the `<video>`, so a stale `ended` must be ignored), then
+   leave the player sitting at the end ~5 s; don't pause it.
 8. Collect the evidence (§6.4) → `done`, or `failed` if the evidence is missing.
 
 ### 6.3 Search and post handlers
@@ -340,7 +345,7 @@ google-chrome --user-data-dir=/data/profiles/<job> --remote-debugging-port=9222
 
 | # | Milestone | Done when |
 |---|---|---|
-| **M0** | **Browser spike**: Docker image with Chrome + Xvfb + noVNC + audio; `rr replay-one <videoId>` and `rr search-one "<q>"` over the DevTools Protocol | You sign in through noVNC **without Google blocking it**. One video registers with a full bar and one search registers, both on the **test account**. **This is the go/no-go milestone.** |
+| **M0** ✅ go | **Browser spike**: Docker image with Chrome + Xvfb + noVNC + audio; `rr replay-one <videoId>` and `rr search-one "<q>"` over the DevTools Protocol | You sign in through noVNC **without Google blocking it**. One video registers with a full bar and one search registers, both on the **test account**. **This is the go/no-go milestone.** |
 | **M1** | Core: importer, planner, SQLite store, runner with resume, CLI `rr run` | A run of ~50 mixed items on the test account; kill and restart the container mid-run; history order and completeness are right. |
 | **M2** | Dashboard: jobs, upload, preview, browser setup, run view, entries, settings, auth, SSE | The whole flow works from a phone, with no CLI needed. |
 | **M3** | Hardening: guards, circuit breaker, spot checks, pacing, notifications, Music, posts, live streams, Shorts | A several-hour run on the test account with no babysitting. Forced failures (sign-out, history paused) pause the job correctly. |

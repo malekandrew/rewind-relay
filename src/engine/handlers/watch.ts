@@ -15,6 +15,11 @@ export interface WatchOptions {
   settleMs?: number;
   /** How long to keep a live stream open before calling it done. */
   liveMs?: number;
+  /** Seconds of real playback from the start before seeking. Without it the history bar stays
+   *  at ~10% (2026-12-02 test: ~1 s → 10%; ~3–4 s → 100%). */
+  introSec?: number;
+  /** Seek to this many seconds before the end, then let it play out. */
+  leadSec?: number;
 }
 
 /** Map a non-OK playabilityStatus to a skip reason (PLAN §6.2 step 2). */
@@ -35,7 +40,14 @@ export async function replayWatch(
   log: Logger,
   opts: WatchOptions = {},
 ): Promise<HandlerResult> {
-  const { adTimeoutMs = 120_000, endTimeoutMs = 60_000, settleMs = 5_000, liveMs = 15_000 } = opts;
+  const {
+    adTimeoutMs = 120_000,
+    endTimeoutMs = 60_000,
+    settleMs = 5_000,
+    liveMs = 15_000,
+    introSec = 4,
+    leadSec = 3,
+  } = opts;
   const t0 = Date.now();
   const records: NetRecord[] = [];
   const off = b.onRequestDone((r) => records.push(r));
@@ -99,8 +111,25 @@ export async function replayWatch(
       return result('done', 'live stream: opened briefly, no seek');
     }
 
-    log(`seek to ${(vs.duration! - 1).toFixed(1)} of ${vs.duration!.toFixed(1)}s and play`);
-    const seek = await b.evaluate<string>(P.SEEK_TO_END);
+    // Like a person: let it really play a few seconds from the start first.
+    const lead = Math.min(leadSec, Math.max(1, vs.duration! / 4));
+    const intro = Math.min(introSec, Math.max(0, vs.duration! - lead - 1));
+    if (intro > 0) {
+      log(`playing the first ${intro}s`);
+      await b.evaluate(`(async () => { const v = document.querySelector('#movie_player video'); try { await v.play(); } catch (e) {} })()`);
+      await waitFor(
+        `${intro}s of playback`,
+        async () => {
+          const s = await b.evaluate<P.VideoState>(P.VIDEO_STATE);
+          return !s.adShowing && !s.paused && s.currentTime !== null && s.currentTime >= intro;
+        },
+        intro * 1000 + 30_000,
+        200,
+      );
+    }
+
+    log(`seek to ${(vs.duration! - lead).toFixed(1)} of ${vs.duration!.toFixed(1)}s and play it out`);
+    const seek = await b.evaluate<string>(P.seekToEnd(lead));
     if (seek !== 'ok') log(`warning: ${seek}`);
 
     // The ad plays in the same <video>, so a stale `ended` can be left over from it.
@@ -110,7 +139,7 @@ export async function replayWatch(
       'seek to land',
       async () => {
         const s = await b.evaluate<P.VideoState>(P.VIDEO_STATE);
-        return !s.adShowing && s.currentTime !== null && s.currentTime >= dur - 1.5;
+        return !s.adShowing && s.currentTime !== null && s.currentTime >= dur - lead - 0.5;
       },
       15_000,
       200,
