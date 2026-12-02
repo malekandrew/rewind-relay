@@ -158,11 +158,27 @@ These need answers before we commit to a design:
   and the brand account. The service must check the active channel before replaying, and
   periodically while it runs.
 
+**Console test #2 (2026-12-02):** On a fresh video, skipped the ad, then **immediately** ran the
+`duration - 1` seek. The video ended about 3 s later, and the history page showed it with a
+**full** progress bar. About 5 s per video, not counting page load and ads. Test B's partial bar
+was most likely because the video had played before the seek, or the history page updated late.
+
+**Replay recipe for videos (current):**
+1. Open `watch?v=ID` as the target channel.
+2. Wait until no ad is playing (`#movie_player.ad-showing` is gone): skip the ad when possible,
+   otherwise let it finish.
+3. **Immediately** seek to `duration - 1` and play.
+4. Wait for the `ended` event, plus a few seconds, then move on.
+5. Check the item registered (see Open questions: how to check automatically at scale).
+
+**Ads are the main unknown for speed.** A skippable ad costs ~5 s, and an unskippable one 15–30 s.
+If the target channel has YouTube Premium, there are no ads.
+
 ## First experiments
 
 1. ~~Get a real Takeout export (JSON) and look at the actual fields and edge cases.~~ Done; see
    [Reference](#reference-the-owners-takeout-dec-2026).
-2. **Console test (next).** By hand, on the new account, in the browser's DevTools console:
+2. ✅ **Console test.** Watches and searches both register (see Test results). By hand, on the new account, in the browser's DevTools console:
    - A: seek straight to the end (`v.currentTime = v.duration - 1`)
    - B: play ~10 s, then seek to the end
    - C: watch ~30 s normally (control)
