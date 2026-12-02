@@ -141,6 +141,23 @@ These need answers before we commit to a design:
   Replay should use a single focused tab on the virtual screen and play muted. Chrome needs a
   virtual audio output (e.g. a PulseAudio null sink) so playback doesn't stall.
 
+## Test results
+
+**Console test #1 (2026-12-02, manual, target = brand-account channel):**
+- **A: seek straight to `duration - 1`:** in history, with a **full** red progress bar.
+- **B: play ~10 s, then seek to `duration - 1`:** in history, but the progress bar only showed
+  the first part, as if only those ~10 s were watched. Our guess: YouTube saves the playback
+  position periodically, and jumping to the very last second doesn't give it a chance to save
+  the end. Next: seek to ~5–15 s before the end and let it **play out**.
+- **D: search via `/results?search_query=…` URL:** ✅ recorded in search history.
+- **E: search typed into the box:** ✅ recorded in search history.
+  → Searches can be replayed by just loading the URL.
+- **Brand accounts:** history belongs to whichever identity is active. When the target is a
+  brand account (channel), the browser must be **switched to that channel**. Checking also has
+  to look at that channel's activity: My Activity asks you to choose between the Google account
+  and the brand account. The service must check the active channel before replaying, and
+  periodically while it runs.
+
 ## First experiments
 
 1. ~~Get a real Takeout export (JSON) and look at the actual fields and edge cases.~~ Done; see
