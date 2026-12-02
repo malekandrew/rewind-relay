@@ -137,7 +137,24 @@ These need answers before we commit to a design:
 5. Run a small batch (~20 items) and confirm order and completeness in the new account's history.
 6. Only after that: build the full pipeline with checkpointing, pacing and a progress report.
 
-## Stack
+## Decisions
 
-Not decided yet. A likely starting point is Python or Node with Playwright, since both are
-available on Atlas.
+| Topic | Decision |
+|---|---|
+| Form factor | **Desktop app** (cross-platform) that launches and controls the user's **real installed Chrome** through Chrome's built-in remote-control interface (DevTools Protocol), using a separate Chrome profile for each migration. Not a Chrome extension: we want progress stored in a file on disk and kept apart from the browser. Not an embedded browser: Google blocks sign-in from those. |
+| Stack (proposed) | Electron + TypeScript for the app window, SQLite for storing progress. Electron only shows the app's own interface; Google sign-in happens in real Chrome. |
+| Progress & resume | Each migration ("job") has a name, a target account and its own Chrome profile. Every history item is a row with a status: `pending`, `done`, `skipped` or `failed` (with the error and number of attempts). An item is marked `done` only after the app checks that YouTube registered it, and the status is saved after every item. Resume = continue from the oldest `pending` item. The user can skip or retry any item. |
+| Repeat watches | **Replay unique videos only.** Each video is replayed once, at the position of its **most recent** watch. |
+| YouTube Music entries | **Optional toggle.** |
+| Community posts ("Viewed …") | **Optional toggle.** |
+| Auto-skipped on import | Ads ("From Google Ads"), removed or private videos (title is just the URL, no channel), and other activity ("Used Shorts creation tools", surveys). These are stored as `skipped` with a reason, not dropped. |
+| Order | Sort by `time` ourselves. Don't trust the file's order: Takeout lists items newest first and isn't strictly sorted. |
+
+## Reference: the owner's Takeout (Dec 2026)
+
+Data for sizing the run (the file itself is never committed):
+62,269 watch-history entries from Jun 2017 to Dec 2026. Of those, 55,307 are replayable watches:
+46,250 YouTube and 9,057 Music. That is **36,658 unique videos**: 33,038 YouTube and 4,480 Music.
+Also 2,398 ads, 3,695 removed or private videos and 856 community posts. At ~20 s per item, the
+unique videos take ~8.5 days non-stop, or ~5 weeks at 1,000 a day.
+Search history: not analysed yet.
