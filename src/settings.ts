@@ -23,7 +23,8 @@ export const Settings = z.object({
   // Watch recipe (PLAN §6.2)
   introSec: z.number().min(0).default(4),
   leadSec: z.number().min(1).default(3),
-  settleSec: z.number().min(0).default(5),
+  /** Seconds the player sits at the end before leaving (5 s and 1 s both gave full bars). */
+  settleSec: z.number().min(0).default(1),
 
   // Safety
   /** Pause the job after this many failures in a row. */

@@ -2,7 +2,7 @@
 
 import type { BrowserDriver, NetRecord } from '../../browser/driver.js';
 import * as P from '../../browser/page.js';
-import { collectWatchEvidence, watchRegistered, watchUrl } from '../evidence.js';
+import { collectWatchEvidence, finalAtEnd, watchRegistered, watchUrl } from '../evidence.js';
 import { allowSignedOut, sleep, waitFor, type Logger } from '../util.js';
 import type { HandlerResult } from './types.js';
 
@@ -99,7 +99,7 @@ export async function replayWatch(
   const {
     adTimeoutMs = 120_000,
     endTimeoutMs = 60_000,
-    settleMs = 5_000,
+    settleMs = 1_000,
     liveMs = 15_000,
     introSec = 4,
     leadSec = 3,
@@ -226,22 +226,22 @@ export async function replayWatch(
       deadline - Date.now(),
       300,
     );
-    log(`ended at ${end.currentTime?.toFixed(1)} of ${dur.toFixed(1)}s; leaving it at the end for ${settleMs / 1000}s`);
+    // Mouse activity only while it plays: stop as soon as it has ended.
+    stopActivity();
+    log(`ended at ${end.currentTime?.toFixed(1)} of ${dur.toFixed(1)}s; at the end for ${settleMs / 1000}s`);
     // Autoplay is off, so the player just sits at the end. Don't pause it.
     await sleep(settleMs);
 
-    // Leaving the page flushes any last pings, and stops autoplay for good.
-    stopActivity();
     // Leave the way a viewer would: through YouTube's own navigation (logo → home), which makes
-    // the player send its last report (`final=1`). Fall back to about:blank.
+    // the player send its last report (`final=1`). Wait for exactly that report, not a fixed
+    // time. The next item navigates straight from the home page (no about:blank detour).
+    const gotFinal = () => finalAtEnd(collectWatchEvidence(videoId, records));
+    const tLeave = Date.now();
     const logo = exit === 'logo' ? await b.evaluate<{ x: number; y: number } | null>(P.LOGO_POS) : null;
-    if (logo) {
-      await b.clickAt(logo.x, logo.y);
-      await sleep(2_500);
-      log('left via the YouTube logo');
-    }
-    await b.navigate('about:blank', 10_000).catch(() => undefined);
-    await sleep(1_000);
+    if (logo) await b.clickAt(logo.x, logo.y);
+    else await b.navigate('about:blank', 10_000).catch(() => undefined);
+    await waitFor('final report', async () => gotFinal(), 6_000, 100).catch(() => undefined);
+    log(`left via ${logo ? 'the YouTube logo' : 'about:blank'}; final report ${gotFinal() ? `after ${((Date.now() - tLeave) / 1000).toFixed(1)}s` : 'NOT seen'}`);
 
     const ev = collectWatchEvidence(videoId, records);
     const verdict = watchRegistered(ev);

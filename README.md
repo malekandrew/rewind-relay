@@ -200,8 +200,9 @@ but the red bar depends on how they're played:
 3. Let it **play ~4 s** from the start.
 4. Seek to `duration - 3` and let it **play out** to the end.
 5. Throughout, **move the mouse** over the player now and then, like a viewer.
-6. Leave it at the end a few seconds, then **click the YouTube logo** to leave (in-app
-   navigation, so the player sends its final report). ~20 s per video without ads.
+6. Leave it at the end ~1 s, then **click the YouTube logo** to leave (in-app navigation,
+   so the player sends its final report), and go on as soon as that report is sent.
+   ~13 s per video without ads (4 of 4 full bars, back to back).
 7. Check the item registered: YouTube accepted the playback, watch-time and **final** reports.
 
 **History bar investigation (2026-12-02).** With the earlier recipe (no mouse activity, leaving
