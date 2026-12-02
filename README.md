@@ -96,11 +96,13 @@ Edge cases, confirmed against a real export (how each is handled is in [Decision
 
 ## Authentication
 
-The app launches the user's **real installed Chrome** with a separate profile for each
-migration. The user signs into the new account there **by hand, once**, and the profile keeps
-them signed in for later runs. The app never handles the password. The app then controls that
-Chrome remotely through the DevTools Protocol. It launches Chrome itself, without the flags that
-automation tools add, so Google sees a normal browser.
+The service launches **real Google Chrome** (not headless, on a virtual screen) with a separate
+profile for each migration. The user opens that Chrome screen **in their own browser through
+noVNC** and signs into the new account **by hand, once**. The profile keeps them signed in for
+later runs. The service never handles the password. It then controls that Chrome remotely
+through the DevTools Protocol. It launches Chrome itself, without the flags that automation
+tools add, so Google sees a normal browser. Requests come from the user's home IP, not a data
+centre.
 
 Approaches we ruled out:
 
@@ -136,7 +138,8 @@ These need answers before we commit to a design:
   versions refuse remote control on the default profile, which is why each migration gets its
   own profile.
 - **Background throttling.** Chrome slows down or pauses media in hidden or background tabs.
-  Replay should run in a visible window and play muted.
+  Replay should use a single focused tab on the virtual screen and play muted. Chrome needs a
+  virtual audio output (e.g. a PulseAudio null sink) so playback doesn't stall.
 
 ## First experiments
 
@@ -151,18 +154,34 @@ These need answers before we commit to a design:
 
    Then check whether each one appears in history, whether the red progress bar is full, and
    whether D and E appear in search history.
-3. Automate one video from a script that launches real Chrome with a separate profile and
-   controls it through the DevTools Protocol. Confirm that sign-in works there.
+3. Set up the LXC with Chrome + Xvfb + noVNC. Sign in by hand through noVNC, then automate one
+   video from a script that controls Chrome through the DevTools Protocol. Confirm that Google
+   allows the sign-in there.
 4. Do the same for **one** search query.
 5. Run a small batch (~20 items) and confirm order and completeness in the new account's history.
 6. Only after that: build the full pipeline with checkpointing, pacing and a progress report.
+
+## Deployment (owner's setup)
+
+- **Host:** a MOREFINE M9 mini PC (Intel N100, 4 cores, 16 GB RAM) running Proxmox VE alongside
+  ~14 LXCs and a Home Assistant VM.
+- **Container:** a **new** Debian 12 LXC, separate from Atlas (LXC 114, the Claude Code box):
+  2 cores (leaving room for Home Assistant), 3 GB RAM, 10 GB disk, with **nesting enabled**
+  (Chrome's security sandbox and Docker need it).
+- **Optional:** pass the Intel integrated graphics (`/dev/dri`) through to the LXC so Chrome
+  decodes video (VP9/AV1) in hardware. Also force the lowest video quality, since we mostly seek
+  to the end anyway.
+- **Security:** the Chrome profile holds a signed-in Google session. Keep the dashboard and
+  noVNC on the LAN or Tailscale only, behind a password, and never expose them to the internet.
+- **Architecture:** Google Chrome on Linux is x86-64 only. The N100 qualifies. ARM hosts would
+  need Chromium instead.
 
 ## Decisions
 
 | Topic | Decision |
 |---|---|
-| Form factor | **Desktop app** (cross-platform) that launches and controls the user's **real installed Chrome** through Chrome's built-in remote-control interface (DevTools Protocol), using a separate Chrome profile for each migration. Not a Chrome extension: we want progress stored in a file on disk and kept apart from the browser. Not an embedded browser: Google blocks sign-in from those. |
-| Stack (proposed) | Electron + TypeScript for the app window, SQLite for storing progress. Electron only shows the app's own interface; Google sign-in happens in real Chrome. |
+| Form factor | **A self-hosted service with a web dashboard**, running around the clock on a home server (Proxmox LXC or VM). It controls **real Google Chrome** (not headless) on a virtual screen (Xvfb) through Chrome's built-in remote-control interface (DevTools Protocol), with a separate Chrome profile for each migration. A run takes weeks, so it shouldn't depend on a desktop staying on. Not a Chrome extension: we want progress stored in a file on disk and kept apart from the browser. Not an embedded browser: Google blocks sign-in from those. (This replaces an earlier desktop-app plan.) |
+| Stack (proposed) | Node.js + TypeScript service, SQLite for storing progress, a web dashboard usable from a phone, and noVNC to view and use the Chrome screen in a browser (for the one-time sign-in and debugging). Packaged as a **Docker image** + `docker compose`. That makes it portable: anyone can run it on any Docker host. |
 | Progress & resume | Each migration ("job") has a name, a target account and its own Chrome profile. Every history item is a row with a status: `pending`, `done`, `skipped` or `failed` (with the error and number of attempts). An item is marked `done` only after the app checks that YouTube registered it, and the status is saved after every item. Resume = continue from the oldest `pending` item. The user can skip or retry any item. |
 | Repeat watches | **Toggle: unique / all.** "Unique" (default) replays each video once, at the position of its **most recent** watch. "All" replays every watch. |
 | YouTube Music entries | **Optional toggle.** |
