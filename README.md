@@ -84,23 +84,33 @@ Google Takeout files (JSON format). Typical entries look like this:
 }
 ```
 
-Edge cases to handle:
-- **Ads**: entries with `details: [{"name": "From Google Ads"}]`. Skip these.
-- **Removed or private videos**: no `titleUrl`, or a title like "Watched a video that has been removed". Skip and log these.
-- **YouTube Music** entries (`"header": "YouTube Music"`). Decide whether to replay them.
-- **Duplicates**: the same video watched several times. Replay every watch, or only the most recent?
-- **Shorts, live streams and premieres** may behave differently when seeking to the end.
+Edge cases, confirmed against a real export (how each is handled is in [Decisions](#decisions)):
+- **Ads**: entries with `details: [{"name": "From Google Ads"}]`. Both files contain them.
+- **Removed or private videos**: the title is just the URL (`"Watched https://www.youtube.com/watch?v=…"`) and there's no `subtitles` (channel).
+- **YouTube Music**: `"header": "YouTube Music"`, with `music.youtube.com` links for watches.
+- **Community posts**: `"Viewed …"` titles linking to `youtube.com/post/…`.
+- **"Ask YouTube"**: `"header": "Ask YouTube"`, with no `titleUrl`.
+- **Repeats**: the same video or query appears many times.
+- **Order**: newest first, but not strictly sorted.
+- **Shorts, live streams and premieres** may behave differently when seeking to the end. This still needs testing.
 
 ## Authentication
 
-The tool has to act as the **new** account. Options to explore:
+The app launches the user's **real installed Chrome** with a separate profile for each
+migration. The user signs into the new account there **by hand, once**, and the profile keeps
+them signed in for later runs. The app never handles the password. The app then controls that
+Chrome remotely through the DevTools Protocol. It launches Chrome itself, without the flags that
+automation tools add, so Google sees a normal browser.
 
-| Option | Notes |
+Approaches we ruled out:
+
+| Option | Why not |
 |---|---|
-| **Browser automation with a persistent profile** (e.g. Playwright) | Most likely path. Google often blocks automated sign-in, so the user signs in **manually once** in a real browser window. The tool then reuses that saved profile and cookies. |
-| Reuse cookies from the user's normal browser | Simpler, but fragile, and cookies expire. |
-| YouTube Data API (OAuth) | Good for checking things (e.g. reading the channel), but **it can't write history**. It can't do the replay itself. |
-| Undocumented internal YouTube endpoints | Probably faster, but brittle and riskier. Only worth it if the browser approach can't be made to work. |
+| Embedded browser (Electron/Tauri webview, CEF) | Google blocks sign-in from embedded browsers, and pretending to be Chrome is fragile. |
+| Playwright/Selenium-launched browser | Exposes automation markers (`navigator.webdriver`, automation flags). Sign-in is likely to be blocked and bot detection likely to trigger. |
+| Chrome extension | Workable, but progress would live inside the browser profile. We want it in a file on disk, kept apart from the browser (see Decisions). |
+| YouTube Data API (OAuth) | **Can't write history.** Possibly useful later for checks only. |
+| Undocumented internal YouTube endpoints | Brittle and riskier. Only worth it if driving the browser can't be made to work. |
 
 ## Open questions and risks
 
@@ -115,24 +125,34 @@ These need answers before we commit to a design:
   account flags. We need a sensible pace (delays, batches, daily caps) and a way to stop cleanly.
 - **Do automated searches get recorded?** Typing into the search box may behave differently
   from loading `/results?search_query=...` directly. Test both.
-- **Interleaving.** Should watches and searches be merged into one timeline and replayed in
-  true chronological order, or replayed as two separate passes?
 - **History settings on the new account.** Watch history and search history must be **turned
   on** (not paused) on the target account.
 - **Effect on recommendations.** Replaying history will change the new account's
   recommendations. That's partly the goal, but worth knowing.
 - **Terms of service.** Automating playback is a grey area under YouTube's terms. This is for
   personal use on one's own accounts, at a modest pace.
-- **Where it runs.** Headless on Atlas (always-on box), or headed on a desktop? Video playback
-  and sign-in may behave differently when headless.
+- **Chrome remote control and sign-in.** We expect Google to allow sign-in in real Chrome launched
+  this way (separate profile, no automation flags). This still needs testing. Recent Chrome
+  versions refuse remote control on the default profile, which is why each migration gets its
+  own profile.
+- **Background throttling.** Chrome slows down or pauses media in hidden or background tabs.
+  Replay should run in a visible window and play muted.
 
 ## First experiments
 
-1. Get a real Takeout export (JSON) and look at the actual fields and edge cases.
-2. By hand, on the new account: open a video, seek to the end, and confirm it appears in
-   history. Try both an immediate seek and a seek after a few seconds of play.
-3. Automate that same check for **one** video with Playwright and a saved, manually signed-in
-   profile.
+1. ~~Get a real Takeout export (JSON) and look at the actual fields and edge cases.~~ Done; see
+   [Reference](#reference-the-owners-takeout-dec-2026).
+2. **Console test (next).** By hand, on the new account, in the browser's DevTools console:
+   - A: seek straight to the end (`v.currentTime = v.duration - 1`)
+   - B: play ~10 s, then seek to the end
+   - C: watch ~30 s normally (control)
+   - D: load `/results?search_query=…` directly
+   - E: type a query into the search box
+
+   Then check whether each one appears in history, whether the red progress bar is full, and
+   whether D and E appear in search history.
+3. Automate one video from a script that launches real Chrome with a separate profile and
+   controls it through the DevTools Protocol. Confirm that sign-in works there.
 4. Do the same for **one** search query.
 5. Run a small batch (~20 items) and confirm order and completeness in the new account's history.
 6. Only after that: build the full pipeline with checkpointing, pacing and a progress report.
