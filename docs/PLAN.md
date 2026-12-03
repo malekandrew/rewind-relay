@@ -24,8 +24,8 @@ This document covers *how* the tool is structured and built, and what the dashbo
   (`src/engine/spotcheck.ts`); they found that **songs** only get a full bar when played
   through (§6.2, setting `musicVideos`). Forced failures (sign-out + Chrome restart, history
   paused mid-run) pause correctly and lose nothing. Webhook notifications (System page,
-  `src/server/notify.ts`) and "Skip this one" are in. Next in M3: Music on
-  `music.youtube.com`, the acceptance run. What M2 added, to build on:
+  `src/server/notify.ts`), "Skip this one" and YouTube Music items replayed on
+  `music.youtube.com` (§6.2) are in. Next in M3: Shorts and live streams, then the acceptance run. What M2 added, to build on:
   - `src/main.ts` + `src/server/service.ts`: the service owns the one runner (start / pause /
     resume on boot), sharing the run lock (`src/engine/lock.ts`) with `rr run`. Runner progress
     reaches the UI through `RunOptions.onUpdate` → SSE `/api/stream`.
@@ -198,7 +198,7 @@ most the item in progress, and that item is retried on resume.
 
 ### 6.2 Watch handler: the recipe proven in the M0 test
 
-1. `Page.navigate` → `https://www.youtube.com/watch?v=<id>` (Music: see §10).
+1. `Page.navigate` → `https://www.youtube.com/watch?v=<id>` (YouTube Music items: see below).
 2. Read the player response (`ytInitialPlayerResponse.playabilityStatus`). If the video isn't
    playable, mark it `skipped` with the reason: private, removed, age-restricted, members-only
    or region-blocked.
@@ -229,6 +229,19 @@ Animation" behaved the same, and nothing else on the page tells them apart. The 
 `musicVideos` picks **quick** (default: the recipe above, short bar for songs) or **full**:
 Music-category videos play through right away, and any video whose bar comes out short in a spot
 check (§6.4) is retried in full.
+
+**YouTube Music items** (Takeout header "YouTube Music") replay on `music.youtube.com` (setting
+`musicSite`, default `music`), so My Activity records them as **YouTube Music**, like the
+original; played on `www` they are recorded as "YouTube" (M3, `docs/M3.md` §6). The recipe
+there: switch YouTube Music's **Autoplay** (`#automix`) off (it sticks for the account; with it
+on, the radio's next song plays and is recorded), **listen ~30 s** (`musicIntroSec`; YouTube
+Music's own History page only lists songs listened to for a while), seek to the last ~6 s
+(`musicLeadSec`; seeking to the last 3 s stalls on some songs), play out, then **stop the player**
+(`stopVideo()`), which sends `final=1` at once; its logo doesn't (the player keeps running across
+its pages). About 40 s per song. Videos YouTube Music won't play (non-music: "Video
+unavailable") replay on `www` instead. YouTube Music plays don't appear on `/feed/history`, so
+spot checks leave them out. A seek that stalls (no progress for 2.5 s) is retried a little
+earlier, on both sites.
 
 ### 6.3 Search and post handlers
 
@@ -420,8 +433,8 @@ Dashboard design: approved v3 "Studio feel", specified in §7a.
 
 ## 10. Still to test (in the M0 / M3 spikes)
 
-- **YouTube Music:** does replaying on `music.youtube.com/watch?v=…` record it as a Music watch
-  (matching the `YouTube Music` header)? Or does `www.youtube.com` work for both?
+- ~~**YouTube Music:** does replaying on `music.youtube.com` record it as a Music watch?~~ Yes;
+  `www` records it as YouTube (M3, §6.2).
 - **Shorts / live streams / premieres** with the seek recipe.
 - How strict YouTube is at our pace over **days** (CAPTCHAs?). Start slow, measure, then adjust.
 - Whether the history **spot check** can also cover searches automatically (My Activity), or

@@ -129,6 +129,15 @@ describe('spot check', () => {
     });
   });
 
+  it('leaves out videos replayed on YouTube Music (they are not on /feed/history)', () => {
+    const { db, jobId, s } = setup(10);
+    finish(db, jobId, 10);
+    db.prepare(`UPDATE entries SET evidence_json = '{"site":"music"}' WHERE job_id = ? AND video_id IN (?, ?, ?)`).run(jobId, VID(1), VID(2), VID(3));
+    const done = videoIds(db, jobId, 'done').filter((v) => ![VID(1), VID(2), VID(3)].includes(v));
+    const r = applySpotCheck(db, mustGetJob(db, jobId), page(done), s, NOW);
+    expect(r).toMatchObject({ checked: 7, requeued: 0, pause: null, level: 'info' });
+  });
+
   it('respects the sample size and full-bar settings', () => {
     const { db, jobId, s } = setup(10, { spotCheckSize: 3, fullBarPct: 50 });
     finish(db, jobId, 10);

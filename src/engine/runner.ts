@@ -25,7 +25,7 @@ import {
 import { replayPost } from './handlers/post.js';
 import { replaySearch } from './handlers/search.js';
 import type { HandlerResult } from './handlers/types.js';
-import { replayWatch } from './handlers/watch.js';
+import { NOT_ON_MUSIC, replayWatch } from './handlers/watch.js';
 import { applySpotCheck, HISTORY_SETTLE_MS, SHORT_BAR } from './spotcheck.js';
 import { breakMs, capWaitMs, itemDelayMs, inQuietHours, msUntilQuietEnds } from './pacing.js';
 
@@ -389,15 +389,25 @@ export async function browserTarget(cdp: { host: string; port: number }, log: (m
       skip?.addEventListener('abort', onSkip, { once: true });
       const res = await (async (): Promise<HandlerResult> => {
         switch (e.kind) {
-          case 'watch':
-            // Music watches replay on www.youtube.com for now (PLAN §10: still to test).
-            return replayWatch(d, e.video_id!, itemLog, {
+          case 'watch': {
+            const opts = {
               introSec: s.introSec,
               leadSec: s.leadSec,
+              musicLeadSec: s.musicLeadSec,
+              musicIntroSec: s.musicIntroSec,
               settleMs: s.settleSec * 1000,
               musicFull: s.musicVideos === 'full',
               playFull: s.musicVideos === 'full' && e.last_error === SHORT_BAR,
-            });
+            };
+            // YouTube Music items replay there, so they're recorded as YouTube Music activity
+            // like the original (M3). Videos it won't play (non-music) fall back to YouTube.
+            if (e.source === 'music' && s.musicSite === 'music') {
+              const r = await replayWatch(d, e.video_id!, itemLog, { ...opts, site: 'music' });
+              if (!(r.status === 'skipped' && r.reason === NOT_ON_MUSIC)) return r;
+              itemLog('YouTube Music won’t play it: replaying it on YouTube instead');
+            }
+            return replayWatch(d, e.video_id!, itemLog, opts);
+          }
           case 'search':
             return replaySearch(d, e.query!, itemLog);
           case 'post':

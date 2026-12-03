@@ -55,7 +55,8 @@ export const PLAYABILITY = `(() => {
     isLive: !!vd.isLive,
     lengthSeconds: vd.lengthSeconds != null ? Number(vd.lengthSeconds) : null,
     category: (() => {
-      const own = r.microformat && r.microformat.playerMicroformatRenderer;
+      // YouTube Music's player response has microformatDataRenderer instead.
+      const own = r.microformat && (r.microformat.playerMicroformatRenderer || r.microformat.microformatDataRenderer);
       const init = window.ytInitialPlayerResponse || {};
       const mf = own || (init.videoDetails && init.videoDetails.videoId === vd.videoId
         && init.microformat && init.microformat.playerMicroformatRenderer);
@@ -161,6 +162,25 @@ export const AUTOPLAY_OFF = `(async () => {
   }
   const s = state();
   return s === null ? null : s !== 'true';
+})()`;
+
+/** YouTube Music: switch its Autoplay (automix) off so nothing plays after the song. The setting
+ *  is saved for the account, so this is a no-op after the first song. null = switch not found. */
+export const AUTOMIX_OFF = `(async () => {
+  const t = document.querySelector('#automix');
+  if (!t) return null;
+  if (t.checked) {
+    t.click();
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  return !t.checked;
+})()`;
+
+/** YouTube Music: end the playback session. Sends the final report (final=1) right away; the
+ *  logo doesn't, because YouTube Music keeps its player running across its own pages. */
+export const STOP_VIDEO = `(() => {
+  const p = document.querySelector('#movie_player');
+  try { p && p.stopVideo && p.stopVideo(); return true; } catch (e) { return false; }
 })()`;
 
 /** Seek to `lead` seconds before the end and play (proven by hand, 2026-12-02 noVNC test). */

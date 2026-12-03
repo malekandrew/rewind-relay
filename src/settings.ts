@@ -34,6 +34,15 @@ export const Settings = z.object({
   /** Videos in YouTube's Music category keep no resume point: the quick recipe records the
    *  watch but YouTube shows a short (~10%) bar; 'full' plays them through for a full bar. */
   musicVideos: z.enum(['quick', 'full']).default('quick'),
+  /** Where YouTube Music items (Takeout header "YouTube Music") replay. 'music' records them as
+   *  YouTube Music activity, like the original; 'www' records them as YouTube watches. */
+  musicSite: z.enum(['music', 'www']).default('music'),
+  /** The seek's lead on music.youtube.com: some songs stall when seeking to the last 3 s. */
+  musicLeadSec: z.number().min(1).default(6),
+  /** Seconds of real listening on YouTube Music before the seek. Its History page only lists
+   *  songs listened to for a while (M3 test: 30 s → 4 of 4 listed; 4 s → 5 of 11). My Activity
+   *  records them either way. */
+  musicIntroSec: z.number().min(0).default(30),
 
   // Safety
   /** Pause the job after this many failures in a row. */

@@ -510,9 +510,12 @@ export function entryView(e: Entry) {
 function pendingByKind(db: Db, jobId: number): Record<string, number> {
   const out: Record<string, number> = {};
   for (const r of db
-    .prepare("SELECT kind, COUNT(*) n FROM entries WHERE job_id = ? AND status IN ('pending', 'in_progress') GROUP BY kind")
-    .all(jobId) as { kind: string; n: number }[])
-    out[r.kind] = r.n;
+    .prepare(
+      `SELECT CASE WHEN kind = 'watch' AND source = 'music' THEN 'watch_music' ELSE kind END k, COUNT(*) n
+       FROM entries WHERE job_id = ? AND status IN ('pending', 'in_progress') GROUP BY k`,
+    )
+    .all(jobId) as { k: string; n: number }[])
+    out[r.k] = r.n;
   return out;
 }
 

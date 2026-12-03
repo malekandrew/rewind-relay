@@ -115,8 +115,8 @@ export function searchUrl(query: string): string {
   return `https://www.youtube.com/results?search_query=${encodeURIComponent(query.trim())}`;
 }
 
-export function watchUrl(videoId: string): string {
-  return `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
+export function watchUrl(videoId: string, site: 'www' | 'music' = 'www'): string {
+  return `https://${site}.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
 }
 
 export const VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;

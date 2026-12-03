@@ -99,7 +99,16 @@ export function RulesForm({ job, onChanged, inDialog }: { job: Overview; onChang
           {radio('videos', 'all', 'All', 'Every watch, including rewatches')}
         </fieldset>
         <fieldset className="box">
-          <legend>Songs and music videos</legend>
+          <legend>YouTube Music items</legend>
+          {radio('musicSite', 'music', 'On YouTube Music', 'About 40 s each. Recorded as YouTube Music activity, like the original, and listed in YouTube Music’s history')}
+          {radio('musicSite', 'www', 'On YouTube', 'Recorded as ordinary YouTube watches (the song settings below apply)')}
+          <span className="xs muted">
+            Each song plays for {s.musicIntroSec} s, then skips to its last seconds and plays out (YouTube Music only lists songs in
+            its history after a real listen). Videos YouTube Music won’t play, like non-music videos, replay on YouTube instead.
+          </span>
+        </fieldset>
+        <fieldset className="box">
+          <legend>Songs and music videos on YouTube</legend>
           {radio('musicVideos', 'quick', 'Quick', 'About 13 s each. The watch is recorded, but YouTube shows a short red bar for most songs')}
           {radio('musicVideos', 'full', 'Play in full', 'A full red bar, but each song takes its own length (often 3–4 min)')}
           <span className="xs muted">
@@ -153,6 +162,10 @@ export function RulesForm({ job, onChanged, inDialog }: { job: Overview; onChang
               <NumField label="Play the first (s)" value={s.introSec} onSave={(v) => save({ introSec: v })} />
               <NumField label="Then seek to the last (s)" value={s.leadSec} min={1} onSave={(v) => save({ leadSec: v })} />
               <NumField label="Stay at the end (s)" value={s.settleSec} onSave={(v) => save({ settleSec: v })} />
+            </div>
+            <div className="row" style={{ gap: 12, marginTop: 12, alignItems: 'stretch' }}>
+              <NumField label="YouTube Music: listen first (s)" value={s.musicIntroSec} onSave={(v) => save({ musicIntroSec: v })} />
+              <NumField label="YouTube Music: then seek to the last (s)" value={s.musicLeadSec} min={1} onSave={(v) => save({ musicLeadSec: v })} />
             </div>
             <div className="row" style={{ gap: 12, marginTop: 12, alignItems: 'stretch' }}>
               <NumField label="Pause after N failures in a row" value={s.maxConsecutiveFailures} int min={1} onSave={(v) => save({ maxConsecutiveFailures: v })} />

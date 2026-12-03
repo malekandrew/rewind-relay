@@ -4,7 +4,9 @@ import type { Settings } from '../settings.js';
 
 /** Seconds one item takes in the browser, without ads. Measured in M0. */
 export function secondsPerItem(kind: string, s: Settings): number {
-  if (kind === 'watch') return 3 + s.introSec + s.leadSec + s.settleSec + 1; // load, play, outro, settle, leave via logo
+  // YouTube Music items ('watch_music'): load, listen, seek lead, stop (M3: ~40 s with 30 s + 6 s).
+  if (kind === 'watch_music' && s.musicSite === 'music') return 4 + s.musicIntroSec + s.musicLeadSec;
+  if (kind === 'watch' || kind === 'watch_music') return 3 + s.introSec + s.leadSec + s.settleSec + 1; // load, play, outro, settle, leave via logo
   return 5; // search / post: load + checks
 }
 

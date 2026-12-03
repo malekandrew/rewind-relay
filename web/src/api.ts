@@ -33,6 +33,9 @@ export interface Settings {
   leadSec: number;
   settleSec: number;
   musicVideos: 'quick' | 'full';
+  musicSite: 'music' | 'www';
+  musicLeadSec: number;
+  musicIntroSec: number;
   maxConsecutiveFailures: number;
   guardEvery: number;
   spotCheckEvery: number;

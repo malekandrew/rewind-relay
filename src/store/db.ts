@@ -312,6 +312,8 @@ export function unverifiedVideos(db: Db, jobId: number, sinceIso: string | null,
     .prepare(
       `SELECT id, video_id, attempts, finished_at, seq, json_extract(evidence_json, '$.category') category FROM entries
        WHERE job_id = ? AND kind = 'watch' AND status = 'done' AND video_id IS NOT NULL
+         -- Replayed on YouTube Music: listed in its own history, not on /feed/history.
+         AND COALESCE(json_extract(evidence_json, '$.site'), 'www') <> 'music'
          AND (? IS NULL OR finished_at >= ?) AND (? IS NULL OR finished_at < ?)
        ORDER BY finished_at DESC, id DESC LIMIT ?`,
     )

@@ -30,7 +30,19 @@ export interface WatchOptions {
   /** Play this video all the way through whatever its category (a retry after its history bar
    *  came out short). */
   playFull?: boolean;
+  /** 'music' replays on music.youtube.com (recorded as YouTube Music activity). */
+  site?: 'www' | 'music';
+  /** The seek's lead on YouTube Music (default 6 s). */
+  musicLeadSec?: number;
+  /** Seconds of listening on YouTube Music before the seek (default 30 s). */
+  musicIntroSec?: number;
 }
+
+const STALL_MS = 2_500;
+
+/** Reason when YouTube Music won't play a video (non-music videos are "unavailable" there): the
+ *  caller replays it on www.youtube.com instead. */
+export const NOT_ON_MUSIC = 'not playable on YouTube Music';
 
 /** Map a non-OK playabilityStatus to a skip reason (PLAN §6.2 step 2). */
 export function unplayableReason(status: string | null, reason: string | null): string {
@@ -113,7 +125,9 @@ export async function replayWatch(
     exit = 'logo',
     musicFull = false,
     playFull = false,
+    site = 'www',
   } = opts;
+  const onMusic = site === 'music';
   let category: string | null = null;
   const t0 = Date.now();
   const records: NetRecord[] = [];
@@ -122,13 +136,13 @@ export async function replayWatch(
   const result = (status: HandlerResult['status'], reason?: string, extra: object = {}): HandlerResult => ({
     status,
     ...(reason ? { reason } : {}),
-    evidence: { ...collectWatchEvidence(videoId, records), ...(category && { category }), ...extra },
+    evidence: { ...collectWatchEvidence(videoId, records), site, ...(category && { category }), ...extra },
     ms: Date.now() - t0,
   });
 
   try {
-    log(`open ${watchUrl(videoId)}`);
-    await b.navigate(watchUrl(videoId));
+    log(`open ${watchUrl(videoId, site)}`);
+    await b.navigate(watchUrl(videoId, site));
     if (activity) stopActivity = startActivity(b);
 
     const challenge = await b.evaluate<string | null>(P.CHALLENGE);
@@ -141,13 +155,17 @@ export async function replayWatch(
     const play = await b.evaluate<P.Playability>(P.PLAYABILITY);
     category = play.category;
     log(`playability ${play.status}${play.reason ? ` (${play.reason})` : ''}, length ${play.lengthSeconds}s${category ? `, category ${category}` : ''}`);
-    if (play.status !== 'OK') return result('skipped', unplayableReason(play.status, play.reason));
+    if (play.status !== 'OK') {
+      if (onMusic && play.status === 'UNPLAYABLE') return result('skipped', NOT_ON_MUSIC);
+      return result('skipped', unplayableReason(play.status, play.reason));
+    }
 
     // Not calling P.LOWEST_QUALITY: changing quality reloads the stream and cancels the
     // seek's play() (seen 2026-12-02). Revisit in M3 by setting it before the seek settles.
-    const autoplayOff = await b.evaluate<boolean | null>(P.AUTOPLAY_OFF);
+    const autoplayOff = await b.evaluate<boolean | null>(onMusic ? P.AUTOMIX_OFF : P.AUTOPLAY_OFF);
     // Autoplay would start (and log) the next video during the settle wait. Never run with it on.
     if (autoplayOff === false) return result('failed', 'could not switch autoplay off');
+    if (autoplayOff === null && onMusic) return result('failed', 'YouTube Music autoplay switch not found');
     log(autoplayOff === null ? 'autoplay switch not found (assuming off)' : 'autoplay off');
 
     // Ads: skip as soon as the button appears, otherwise sit through them. None with Premium.
@@ -182,11 +200,12 @@ export async function replayWatch(
 
     // Like a person: let it really play a few seconds from the start first. Music videos keep
     // no resume point, so in "play in full" mode they play (nearly) all the way through.
-    const lead = Math.min(leadSec, Math.max(1, vs.duration! / 4));
-    const full = playFull || (musicFull && category === 'Music');
+    let lead = Math.min(onMusic ? Math.max(leadSec, opts.musicLeadSec ?? 6) : leadSec, Math.max(1, vs.duration! / 4));
+    // YouTube Music shows no red bars, so playing songs in full buys nothing there.
+    const full = !onMusic && (playFull || (musicFull && category === 'Music'));
     if (full)
       log(playFull ? 'its history bar came out short last time: playing it in full' : 'music video: playing it in full (its history bar only fills that way)');
-    const intro = Math.min(full ? Infinity : introSec, Math.max(0, vs.duration! - lead - 1));
+    const intro = Math.min(full ? Infinity : onMusic ? (opts.musicIntroSec ?? 30) : introSec, Math.max(0, vs.duration! - lead - 1));
     if (intro > 0) {
       log(`playing the first ${intro}s`);
       await b.evaluate(`(async () => { const v = document.querySelector('#movie_player video'); try { await v.play(); } catch (e) {} })()`);
@@ -221,11 +240,25 @@ export async function replayWatch(
     // the video reached its end (seen 2026-12-02), which means the video itself has ended.
     let lastVideoTime = 0;
     let adSeen = false;
+    // A seek can stall in buffering for good (seen on YouTube Music: the end of some streams
+    // never loads). No progress for a few seconds → seek again, a bit earlier.
+    let movedAt = Date.now();
+    let reseeks = 0;
     const deadline = Date.now() + endTimeoutMs + adTimeoutMs;
     const end = await waitFor(
       'ended',
       async () => {
         const s = await b.evaluate<P.VideoState>(P.VIDEO_STATE);
+        if (!s.adShowing && !s.ended && s.currentTime !== null) {
+          if (Math.abs(s.currentTime - lastVideoTime) > 0.05) movedAt = Date.now();
+          else if (Date.now() - movedAt > STALL_MS && reseeks < 3 && s.currentTime < (s.duration ?? dur) - 0.3) {
+            reseeks++;
+            lead = Math.min(lead + 5, Math.max(1, dur - 1));
+            log(`stuck at ${s.currentTime.toFixed(1)}s: seeking again to ${(dur - lead).toFixed(1)}s`);
+            await b.evaluate<string>(P.seekToEnd(lead));
+            movedAt = Date.now();
+          }
+        }
         if (s.adShowing) {
           if (!adSeen) log(lastVideoTime >= dur - 1 ? 'post-roll ad after the end' : 'mid-roll ad, waiting / skipping');
           adSeen = true;
@@ -234,7 +267,10 @@ export async function replayWatch(
           return null;
         }
         if (s.currentTime !== null) lastVideoTime = s.currentTime;
-        const atEnd = s.currentTime !== null && s.currentTime >= dur - 0.3;
+        // The length can shrink once the stream is loaded (YouTube Music: 238.0 → 237.561 s), so
+        // compare with the player's current duration, not the one read before the seek.
+        const len = s.duration !== null && s.duration > 0 ? s.duration : dur;
+        const atEnd = s.currentTime !== null && s.currentTime >= len - 0.3;
         return atEnd && (s.ended || s.playerState === 0) ? s : null;
       },
       deadline - Date.now(),
@@ -251,11 +287,15 @@ export async function replayWatch(
     // time. The next item navigates straight from the home page (no about:blank detour).
     const gotFinal = () => finalAtEnd(collectWatchEvidence(videoId, records));
     const tLeave = Date.now();
-    const logo = exit === 'logo' ? await b.evaluate<{ x: number; y: number } | null>(P.LOGO_POS) : null;
-    if (logo) await b.clickAt(logo.x, logo.y);
+    // YouTube Music keeps its player running across its own pages, so its logo doesn't end the
+    // session; stopping the player does (and sends final=1 at once).
+    const logo = !onMusic && exit === 'logo' ? await b.evaluate<{ x: number; y: number } | null>(P.LOGO_POS) : null;
+    if (onMusic) await b.evaluate(P.STOP_VIDEO);
+    else if (logo) await b.clickAt(logo.x, logo.y);
     else await b.navigate('about:blank', 10_000).catch(() => undefined);
     await waitFor('final report', async () => gotFinal(), 6_000, 100).catch(() => undefined);
-    log(`left via ${logo ? 'the YouTube logo' : 'about:blank'}; final report ${gotFinal() ? `after ${((Date.now() - tLeave) / 1000).toFixed(1)}s` : 'NOT seen'}`);
+    const how = onMusic ? 'stopping the player' : logo ? 'the YouTube logo' : 'about:blank';
+    log(`left via ${how}; final report ${gotFinal() ? `after ${((Date.now() - tLeave) / 1000).toFixed(1)}s` : 'NOT seen'}`);
 
     const ev = collectWatchEvidence(videoId, records);
     const verdict = watchRegistered(ev);
