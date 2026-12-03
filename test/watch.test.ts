@@ -15,6 +15,9 @@ interface FakeOpts {
   stallFirstSeek?: boolean;
   /** YouTube accepts nothing (no reporting requests at all). */
   noPings?: boolean;
+  /** YouTube Music plays (and reports) another ID for the song; `inResponse` = its player
+   *  response says so too. */
+  swapTo?: { id: string; inResponse: boolean };
 }
 
 /** A player whose clock runs 20× real time. Sends YouTube's reporting requests like the real one. */
@@ -54,6 +57,7 @@ function fakePlayer(o: FakeOpts) {
       if (u.hostname.endsWith('youtube.com') && u.pathname === '/watch') {
         host = u.hostname.split('.')[0]!;
         id = u.searchParams.get('v')!;
+        if (o.swapTo) id = o.swapTo.id;
         t = 0;
         dur = o.len;
         ended = false;
@@ -69,7 +73,7 @@ function fakePlayer(o: FakeOpts) {
       if (expr === P.IDENTITY) return r({ loggedIn: true, datasyncId: 'a', delegatedSessionId: null, sessionIndex: 0, avatarAlt: null });
       if (expr === P.PLAYER_READY) return r(true);
       if (expr === P.PLAYABILITY)
-        return r({ videoId: id, status: o.status ?? 'OK', reason: o.status === 'UNPLAYABLE' ? 'Video unavailable' : null, isLive: false, lengthSeconds: Math.round(o.len), category: 'Music' });
+        return r({ videoId: o.swapTo && !o.swapTo.inResponse ? new URL(calls[0]!.slice(9)).searchParams.get('v') : id, status: o.status ?? 'OK', reason: o.status === 'UNPLAYABLE' ? 'Video unavailable' : null, isLive: false, lengthSeconds: Math.round(o.len), category: 'Music' });
       if (expr === P.AUTOPLAY_OFF || expr === P.AUTOMIX_OFF) {
         calls.push(expr === P.AUTOMIX_OFF ? 'automix off' : 'autoplay off');
         return r(true);
@@ -144,6 +148,19 @@ describe('watch handler (fake player)', () => {
     expect(calls.filter((c) => c.startsWith('seek'))).toEqual(['seek -6', 'seek -11']);
     expect(log.some((m) => /stuck at .*seeking again/.test(m))).toBe(true);
   }, 15_000);
+
+  it('YouTube Music playing the song under another ID still counts (and records both)', async () => {
+    for (const inResponse of [true, false]) {
+      const { d } = fakePlayer({ len: 120, swapTo: { id: 'audioVer001', inResponse } });
+      const log: string[] = [];
+      const r = await replayWatch(d, 'videoVer001', (m) => log.push(m), { ...fast, site: 'music', musicIntroSec: 1 });
+      expect(r).toMatchObject({ status: 'done', evidence: { videoId: 'audioVer001', playedAs: 'audioVer001' } });
+      if (inResponse) expect(log).toContain('YouTube Music plays it as audioVer001');
+    }
+    // On YouTube, another ID's reports are never taken for this one.
+    const { d } = fakePlayer({ len: 120, swapTo: { id: 'otherVid001', inResponse: false } });
+    expect((await replayWatch(d, 'thisVid0001', () => {}, { ...fast })).status).toBe('failed');
+  }, 30_000);
 
   it('a video YouTube Music won’t play is handed back for YouTube', async () => {
     const { d } = fakePlayer({ len: 300, status: 'UNPLAYABLE' });

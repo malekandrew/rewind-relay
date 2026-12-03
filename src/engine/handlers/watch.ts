@@ -129,6 +129,19 @@ export async function replayWatch(
   } = opts;
   const onMusic = site === 'music';
   let category: string | null = null;
+  // YouTube Music can play the same song under another ID (its audio-only "song" version instead
+  // of the music video, or the other way round), and reports it under that ID (M3 acceptance run).
+  let playedId = videoId;
+  /** Evidence for the video that really played. On YouTube Music, if nothing was reported for
+   *  the expected ID but exactly one other ID was, that's the one it played. */
+  const evidence = () => {
+    const ev = collectWatchEvidence(playedId, records);
+    if (onMusic && !ev.playback.length && !ev.watchtime.length && ev.otherDocids.length === 1) {
+      playedId = ev.otherDocids[0]!;
+      return collectWatchEvidence(playedId, records);
+    }
+    return ev;
+  };
   const t0 = Date.now();
   const records: NetRecord[] = [];
   const off = b.onRequestDone((r) => records.push(r));
@@ -136,7 +149,7 @@ export async function replayWatch(
   const result = (status: HandlerResult['status'], reason?: string, extra: object = {}): HandlerResult => ({
     status,
     ...(reason ? { reason } : {}),
-    evidence: { ...collectWatchEvidence(videoId, records), site, ...(category && { category }), ...extra },
+    evidence: { ...evidence(), site, ...(playedId !== videoId && { playedAs: playedId }), ...(category && { category }), ...extra },
     ms: Date.now() - t0,
   });
 
@@ -154,6 +167,10 @@ export async function replayWatch(
     await waitFor('player', () => b.evaluate<boolean>(P.PLAYER_READY), 20_000);
     const play = await b.evaluate<P.Playability>(P.PLAYABILITY);
     category = play.category;
+    if (onMusic && play.videoId && play.videoId !== videoId) {
+      playedId = play.videoId;
+      log(`YouTube Music plays it as ${playedId}`);
+    }
     log(`playability ${play.status}${play.reason ? ` (${play.reason})` : ''}, length ${play.lengthSeconds}s${category ? `, category ${category}` : ''}`);
     if (play.status !== 'OK') {
       if (onMusic && play.status === 'UNPLAYABLE') return result('skipped', NOT_ON_MUSIC);
@@ -197,7 +214,7 @@ export async function replayWatch(
       await b.evaluate(P.STOP_PLAYER);
       // No end to seek to, so no final report: a playback report YouTube accepted is the proof
       // (spot checks found both live streams tested in history, M3).
-      const pb = collectWatchEvidence(videoId, records).playback.some((h) => h.ok);
+      const pb = evidence().playback.some((h) => h.ok);
       return pb ? result('done', 'live stream: opened briefly, no seek') : result('failed', `live stream: no accepted playback ping for ${videoId}`);
     }
 
@@ -288,7 +305,7 @@ export async function replayWatch(
     // Leave the way a viewer would: through YouTube's own navigation (logo → home), which makes
     // the player send its last report (`final=1`). Wait for exactly that report, not a fixed
     // time. The next item navigates straight from the home page (no about:blank detour).
-    const gotFinal = () => finalAtEnd(collectWatchEvidence(videoId, records));
+    const gotFinal = () => finalAtEnd(evidence());
     const tLeave = Date.now();
     // YouTube Music keeps its player running across its own pages, so its logo doesn't end the
     // session; stopping the player does (and sends final=1 at once).
@@ -300,7 +317,7 @@ export async function replayWatch(
     const how = onMusic ? 'stopping the player' : logo ? 'the YouTube logo' : 'about:blank';
     log(`left via ${how}; final report ${gotFinal() ? `after ${((Date.now() - tLeave) / 1000).toFixed(1)}s` : 'NOT seen'}`);
 
-    const ev = collectWatchEvidence(videoId, records);
+    const ev = evidence();
     const verdict = watchRegistered(ev);
     log(`evidence: ${ev.playback.filter((h) => h.ok).length} playback, ${ev.watchtime.filter((h) => h.ok).length} watchtime ping(s) accepted`);
     return result(verdict.ok ? 'done' : 'failed', verdict.why);
