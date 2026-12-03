@@ -20,6 +20,8 @@ export interface Job {
   /** What the user confirmed on the Account step: name, handle, avatar (JSON). */
   identity_json: string | null;
   pause_reason: string | null;
+  /** Last passed history spot check: videos finished before this were seen in YouTube history. */
+  history_checked_at: string | null;
 }
 
 export interface Entry {
@@ -103,6 +105,8 @@ const MIGRATIONS: string[] = [
   `,
   // M2: the account the user confirmed on the dashboard (display only; the guard uses expected_identity).
   `ALTER TABLE jobs ADD COLUMN identity_json TEXT;`,
+  // Spot checks (PLAN §6.4): videos finished after this were not yet seen in YouTube history.
+  `ALTER TABLE jobs ADD COLUMN history_checked_at TEXT;`,
 ];
 
 export function openDb(path: string): Db {
@@ -164,7 +168,7 @@ export function listJobs(db: Db): Job[] {
 export function updateJob(
   db: Db,
   id: number,
-  patch: Partial<Pick<Job, 'name' | 'status' | 'settings' | 'expected_identity' | 'identity_json' | 'pause_reason'>>,
+  patch: Partial<Pick<Job, 'name' | 'status' | 'settings' | 'expected_identity' | 'identity_json' | 'pause_reason' | 'history_checked_at'>>,
 ): void {
   const sets: string[] = [];
   const vals: unknown[] = [];
@@ -273,6 +277,40 @@ export function finishEntry(
 /** Crash recovery (PLAN §6.1): anything left in progress goes back to pending. */
 export function requeueInProgress(db: Db, jobId: number): number {
   return db.prepare("UPDATE entries SET status = 'pending' WHERE job_id = ? AND status = 'in_progress'").run(jobId).changes;
+}
+
+export interface CheckedVideo {
+  id: number;
+  video_id: string;
+  attempts: number;
+  finished_at: string;
+  seq: number | null;
+  /** YouTube category recorded at replay time ("Music", …), if any. */
+  category: string | null;
+}
+
+/** Done videos not yet confirmed by a spot check (finished at or after `sinceIso`, and before
+ *  `untilIso` when given), newest first. */
+export function unverifiedVideos(db: Db, jobId: number, sinceIso: string | null, limit = -1, untilIso: string | null = null): CheckedVideo[] {
+  return db
+    .prepare(
+      `SELECT id, video_id, attempts, finished_at, seq, json_extract(evidence_json, '$.category') category FROM entries
+       WHERE job_id = ? AND kind = 'watch' AND status = 'done' AND video_id IS NOT NULL
+         AND (? IS NULL OR finished_at >= ?) AND (? IS NULL OR finished_at < ?)
+       ORDER BY finished_at DESC, id DESC LIMIT ?`,
+    )
+    .all(jobId, sinceIso, sinceIso, untilIso, untilIso, limit) as CheckedVideo[];
+}
+
+/** Put done items back in the queue (they keep their place in the order). */
+export function requeueEntries(db: Db, ids: number[], reason: string): number {
+  if (!ids.length) return 0;
+  const st = db.prepare("UPDATE entries SET status = 'pending', last_error = ? WHERE id = ? AND status = 'done'");
+  let n = 0;
+  db.transaction(() => {
+    for (const id of ids) n += st.run(reason, id).changes;
+  })();
+  return n;
 }
 
 /** Items finished (done, skipped or failed by the engine) since `sinceIso`, for the caps. */

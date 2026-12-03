@@ -14,6 +14,7 @@ import {
   mustGetJob,
   nextPending,
   oldestReplayedSince,
+  unverifiedVideos,
   requeueInProgress,
   updateJob,
   type Db,
@@ -25,6 +26,7 @@ import { replayPost } from './handlers/post.js';
 import { replaySearch } from './handlers/search.js';
 import type { HandlerResult } from './handlers/types.js';
 import { replayWatch } from './handlers/watch.js';
+import { applySpotCheck, HISTORY_SETTLE_MS, SHORT_BAR } from './spotcheck.js';
 import { breakMs, capWaitMs, itemDelayMs, inQuietHours, msUntilQuietEnds } from './pacing.js';
 
 const HOUR = 3_600_000;
@@ -34,6 +36,8 @@ const ITEM_TIMEOUT_MS = 5 * 60_000;
 export interface ReplayTarget {
   identity(): Promise<P.Identity>;
   replay(e: Entry, s: Settings, log: (m: string) => void): Promise<HandlerResult>;
+  /** Reads /feed/history for spot checks. Optional: without it, spot checks are skipped. */
+  history?(): Promise<P.HistoryPage>;
   close(): Promise<void>;
 }
 
@@ -56,6 +60,9 @@ export interface RunOptions {
   /** For tests: replaces real waiting. */
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
   now?: () => Date;
+  /** How long YouTube gets to update a video's history bar before a spot check looks at it
+   *  (default HISTORY_SETTLE_MS; tests use 0). */
+  historySettleMs?: number;
   /** Live progress for the dashboard: log events, the item being replayed, its current step. */
   onUpdate?: (u: RunnerUpdate) => void;
 }
@@ -110,6 +117,7 @@ export async function runJob(db: Db, jobRef: number | string, target: ReplayTarg
   const sleep = opts.sleep ?? abortableSleep;
   const now = opts.now ?? (() => new Date());
   const signal = opts.signal;
+  const settleMs = opts.historySettleMs ?? HISTORY_SETTLE_MS;
   const out = opts.log ?? (() => {});
   const ev = (level: Level, msg: string, entryId: number | null = null) => {
     const event = addEvent(db, job.id, level, msg, entryId);
@@ -145,9 +153,26 @@ export async function runJob(db: Db, jobRef: number | string, target: ReplayTarg
     return null;
   };
 
+  /** History spot check (PLAN §6.4). Returns a pause reason, or null to carry on. */
+  const spotCheck = async (s: Settings): Promise<string | null> => {
+    if (!s.spotCheckEvery || !target.history) return null;
+    let page: P.HistoryPage;
+    try {
+      page = await withTimeout(target.history(), 60_000, 'history page');
+    } catch (err) {
+      ev('warn', `spot check skipped: couldn't read YouTube history (${(err as Error).message})`);
+      return null;
+    }
+    const r = applySpotCheck(db, mustGetJob(db, job.id), page, s, now().toISOString(), settleMs);
+    ev(r.level, r.summary);
+    return r.pause;
+  };
+
   let consecutiveFailures = 0;
+  /** The last history check before completing has run since the last replayed item. */
+  let finalChecked = false;
   try {
-    const g = await guard();
+    const g = (await guard()) ?? (await spotCheck(mustGetJob(db, job.id).settings));
     if (g) {
       summary.stop = pause(g);
       return summary;
@@ -185,6 +210,26 @@ export async function runJob(db: Db, jobRef: number | string, target: ReplayTarg
       }
 
       const e = nextPending(db, job.id);
+      if (!e && !finalChecked && s.spotCheckEvery && target.history) {
+        // Before completing, check the videos the last regular check didn't cover, once YouTube
+        // has had time to update their bars.
+        finalChecked = true;
+        const newest = unverifiedVideos(db, job.id, mustGetJob(db, job.id).history_checked_at, 1)[0];
+        if (newest) {
+          const wait = Date.parse(newest.finished_at) + settleMs - now().getTime();
+          if (wait > 0) {
+            ev('info', `last history check in ${Math.ceil(wait / 1000)}s`);
+            await sleep(wait, signal);
+            if (signal?.aborted) continue;
+          }
+          const g4 = await spotCheck(s);
+          if (g4) {
+            summary.stop = pause(g4);
+            return summary;
+          }
+          if (nextPending(db, job.id)) continue; // re-queued videos: replay them first
+        }
+      }
       if (!e) {
         updateJob(db, job.id, { status: 'completed' });
         ev('info', 'all items replayed: job completed');
@@ -220,6 +265,7 @@ export async function runJob(db: Db, jobRef: number | string, target: ReplayTarg
 
       finishEntry(db, e.id, r.status, { reason: r.reason, evidence: r.evidence });
       summary.processed++;
+      finalChecked = false;
       summary[r.status]++;
       ev(
         r.status === 'failed' ? 'error' : 'info',
@@ -239,6 +285,13 @@ export async function runJob(db: Db, jobRef: number | string, target: ReplayTarg
         const g2 = await guard();
         if (g2) {
           summary.stop = pause(g2);
+          return summary;
+        }
+      }
+      if (s.spotCheckEvery && summary.processed % s.spotCheckEvery === 0) {
+        const g3 = await spotCheck(s);
+        if (g3) {
+          summary.stop = pause(g3);
           return summary;
         }
       }
@@ -286,6 +339,13 @@ export async function browserTarget(cdp: { host: string; port: number }, log: (m
       await d.navigate('about:blank').catch(() => undefined);
       return id;
     },
+    async history() {
+      const d = await driver();
+      await d.navigate('https://www.youtube.com/feed/history');
+      const page = await d.evaluate<P.HistoryPage>(P.HISTORY_PAGE);
+      await d.navigate('about:blank').catch(() => undefined);
+      return page;
+    },
     async replay(e, s, itemLog) {
       const d = await driver();
       const res = await (async (): Promise<HandlerResult> => {
@@ -296,6 +356,8 @@ export async function browserTarget(cdp: { host: string; port: number }, log: (m
               introSec: s.introSec,
               leadSec: s.leadSec,
               settleMs: s.settleSec * 1000,
+              musicFull: s.musicVideos === 'full',
+              playFull: s.musicVideos === 'full' && e.last_error === SHORT_BAR,
             });
           case 'search':
             return replaySearch(d, e.query!, itemLog);

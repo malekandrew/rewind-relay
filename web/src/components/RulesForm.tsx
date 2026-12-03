@@ -99,6 +99,16 @@ export function RulesForm({ job, onChanged, inDialog }: { job: Overview; onChang
           {radio('videos', 'all', 'All', 'Every watch, including rewatches')}
         </fieldset>
         <fieldset className="box">
+          <legend>Songs and music videos</legend>
+          {radio('musicVideos', 'quick', 'Quick', 'About 13 s each. The watch is recorded, but YouTube shows a short red bar for most songs')}
+          {radio('musicVideos', 'full', 'Play in full', 'A full red bar, but each song takes its own length (often 3–4 min)')}
+          <span className="xs muted">
+            YouTube doesn’t save a position for songs, so their bar only fills when they really play to the end. With Play in
+            full, videos in YouTube’s Music category play through right away, and any other video whose bar comes out short in
+            the history check is replayed in full.
+          </span>
+        </fieldset>
+        <fieldset className="box">
           <legend>Repeat searches</legend>
           {radio('searches', 'unique', 'Unique', 'Ignores case and spacing, keeps the latest one')}
           {radio('searches', 'all', 'All')}
@@ -148,9 +158,16 @@ export function RulesForm({ job, onChanged, inDialog }: { job: Overview; onChang
               <NumField label="Pause after N failures in a row" value={s.maxConsecutiveFailures} int min={1} onSave={(v) => save({ maxConsecutiveFailures: v })} />
               <NumField label="Re-check the account every N items" value={s.guardEvery} int min={1} onSave={(v) => save({ guardEvery: v })} />
             </div>
+            <div className="row" style={{ gap: 12, marginTop: 12, alignItems: 'stretch' }}>
+              <NumField label="Check YouTube history every N items (0 = off)" value={s.spotCheckEvery} int onSave={(v) => save({ spotCheckEvery: v })} />
+              <NumField label="Videos to look for each time" value={s.spotCheckSize} int min={1} onSave={(v) => save({ spotCheckSize: v })} />
+              <NumField label="Full bar at (%)" value={s.fullBarPct} min={1} onSave={(v) => save({ fullBarPct: v })} />
+            </div>
             <p className="xs muted">
               The defaults are what gave full history bars in testing. Shorter values are faster but may leave partial bars,
-              which then show up as failed.
+              which then show up as failed. The history check opens your YouTube history to confirm recent videos are there with
+              a full bar: a missing or short one is replayed once more, and the run pauses if most are missing or history is
+              paused.
             </p>
           </details>
         </div>

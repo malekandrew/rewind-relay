@@ -31,12 +31,22 @@ export const Settings = z.object({
   leadSec: z.number().min(1).default(3),
   /** Seconds the player sits at the end before leaving (5 s and 1 s both gave full bars). */
   settleSec: z.number().min(0).default(1),
+  /** Videos in YouTube's Music category keep no resume point: the quick recipe records the
+   *  watch but YouTube shows a short (~10%) bar; 'full' plays them through for a full bar. */
+  musicVideos: z.enum(['quick', 'full']).default('quick'),
 
   // Safety
   /** Pause the job after this many failures in a row. */
   maxConsecutiveFailures: z.number().int().min(1).default(5),
   /** Re-check the signed-in identity every N items. */
   guardEvery: z.number().int().min(1).default(25),
+  /** Open YouTube history every N items (and at the start of each run) and check that recent
+   *  videos are there with a full bar. 0 = off. */
+  spotCheckEvery: z.number().int().min(0).default(25),
+  /** How many of the most recent unchecked videos to look for. */
+  spotCheckSize: z.number().int().min(1).max(30).default(10),
+  /** A history bar at least this full (%) counts as a full watch. */
+  fullBarPct: z.number().min(1).max(100).default(90),
 });
 export type Settings = z.infer<typeof Settings>;
 

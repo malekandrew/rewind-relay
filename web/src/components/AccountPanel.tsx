@@ -81,6 +81,7 @@ export function AccountPanel({ job, onChanged, aside }: { job: Overview; onChang
         {running && (
           <div className="note-box">
             The migration is running in this browser. Watching is fine; clicking or typing here interrupts the current item.
+            Don’t open videos on this account during a migration: your own partial view replaces the replayed red bar.
           </div>
         )}
         <div className="vnc">

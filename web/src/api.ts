@@ -32,8 +32,12 @@ export interface Settings {
   introSec: number;
   leadSec: number;
   settleSec: number;
+  musicVideos: 'quick' | 'full';
   maxConsecutiveFailures: number;
   guardEvery: number;
+  spotCheckEvery: number;
+  spotCheckSize: number;
+  fullBarPct: number;
 }
 
 export interface RunnerState {

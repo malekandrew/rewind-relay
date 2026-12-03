@@ -24,6 +24,12 @@ export interface WatchOptions {
   exit?: 'logo' | 'blank';
   /** Seek to this many seconds before the end, then let it play out. */
   leadSec?: number;
+  /** Music-category videos: play them all the way through (their bar only fills that way)
+   *  instead of the quick recipe (history entry, short bar). */
+  musicFull?: boolean;
+  /** Play this video all the way through whatever its category (a retry after its history bar
+   *  came out short). */
+  playFull?: boolean;
 }
 
 /** Map a non-OK playabilityStatus to a skip reason (PLAN §6.2 step 2). */
@@ -105,7 +111,10 @@ export async function replayWatch(
     leadSec = 3,
     activity = true,
     exit = 'logo',
+    musicFull = false,
+    playFull = false,
   } = opts;
+  let category: string | null = null;
   const t0 = Date.now();
   const records: NetRecord[] = [];
   const off = b.onRequestDone((r) => records.push(r));
@@ -113,7 +122,7 @@ export async function replayWatch(
   const result = (status: HandlerResult['status'], reason?: string, extra: object = {}): HandlerResult => ({
     status,
     ...(reason ? { reason } : {}),
-    evidence: { ...collectWatchEvidence(videoId, records), ...extra },
+    evidence: { ...collectWatchEvidence(videoId, records), ...(category && { category }), ...extra },
     ms: Date.now() - t0,
   });
 
@@ -130,7 +139,8 @@ export async function replayWatch(
 
     await waitFor('player', () => b.evaluate<boolean>(P.PLAYER_READY), 20_000);
     const play = await b.evaluate<P.Playability>(P.PLAYABILITY);
-    log(`playability ${play.status}${play.reason ? ` (${play.reason})` : ''}, length ${play.lengthSeconds}s`);
+    category = play.category;
+    log(`playability ${play.status}${play.reason ? ` (${play.reason})` : ''}, length ${play.lengthSeconds}s${category ? `, category ${category}` : ''}`);
     if (play.status !== 'OK') return result('skipped', unplayableReason(play.status, play.reason));
 
     // Not calling P.LOWEST_QUALITY: changing quality reloads the stream and cancels the
@@ -170,9 +180,13 @@ export async function replayWatch(
       return result('done', 'live stream: opened briefly, no seek');
     }
 
-    // Like a person: let it really play a few seconds from the start first.
+    // Like a person: let it really play a few seconds from the start first. Music videos keep
+    // no resume point, so in "play in full" mode they play (nearly) all the way through.
     const lead = Math.min(leadSec, Math.max(1, vs.duration! / 4));
-    const intro = Math.min(introSec, Math.max(0, vs.duration! - lead - 1));
+    const full = playFull || (musicFull && category === 'Music');
+    if (full)
+      log(playFull ? 'its history bar came out short last time: playing it in full' : 'music video: playing it in full (its history bar only fills that way)');
+    const intro = Math.min(full ? Infinity : introSec, Math.max(0, vs.duration! - lead - 1));
     if (intro > 0) {
       log(`playing the first ${intro}s`);
       await b.evaluate(`(async () => { const v = document.querySelector('#movie_player video'); try { await v.play(); } catch (e) {} })()`);

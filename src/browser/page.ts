@@ -36,6 +36,9 @@ export interface Playability {
   reason: string | null;
   isLive: boolean;
   lengthSeconds: number | null;
+  /** YouTube's category ("Music", "Gaming", …). Music videos keep no resume point, so their
+   *  history bar only fills with real playback (2026-12-02). */
+  category: string | null;
 }
 
 export const PLAYABILITY = `(() => {
@@ -51,6 +54,13 @@ export const PLAYABILITY = `(() => {
       && ps.errorScreen.playerErrorMessageRenderer.reason.simpleText) ?? null,
     isLive: !!vd.isLive,
     lengthSeconds: vd.lengthSeconds != null ? Number(vd.lengthSeconds) : null,
+    category: (() => {
+      const own = r.microformat && r.microformat.playerMicroformatRenderer;
+      const init = window.ytInitialPlayerResponse || {};
+      const mf = own || (init.videoDetails && init.videoDetails.videoId === vd.videoId
+        && init.microformat && init.microformat.playerMicroformatRenderer);
+      return (mf && mf.category) || null;
+    })(),
   };
 })()`;
 
@@ -230,4 +240,45 @@ export const HISTORY_STATE = `(() => {
   if (types.includes('PAUSE')) return 'on';
   if (types.some((t) => t === 'RESUME' || t === 'UNPAUSE' || t === 'ENABLE' || t === 'TURN_ON')) return 'off';
   return null;
+})()`;
+
+export interface HistoryPage {
+  state: 'on' | 'off' | null;
+  /** Videos on the first page of /feed/history, newest first, with the red bar's fill (%). */
+  items: { videoId: string; pct: number | null }[];
+}
+
+/**
+ * Reads /feed/history from the page's own data: watch history on/off (as HISTORY_STATE) and the
+ * listed videos with their progress bars (lockupViewModel.contentId +
+ * thumbnailOverlayProgressBarViewModel.startPercent; older layouts: videoRenderer +
+ * thumbnailOverlayResumePlaybackRenderer.percentDurationWatched).
+ */
+export const HISTORY_PAGE = `(() => {
+  const data = window.ytInitialData || {};
+  const s = JSON.stringify(data);
+  const types = [...s.matchAll(/LOCAL_WATCH_HISTORY_COMMAND_TYPE_([A-Z_]+)/g)].map((m) => m[1]);
+  const state = types.includes('PAUSE') ? 'on'
+    : types.some((t) => t === 'RESUME' || t === 'UNPAUSE' || t === 'ENABLE' || t === 'TURN_ON') ? 'off' : null;
+  const items = [];
+  const seen = new Set();
+  const pctIn = (o) => {
+    const t = JSON.stringify(o);
+    const m = t.match(/"thumbnailOverlayProgressBarViewModel":\\{[^}]*?"startPercent":\\s*([0-9.]+)/)
+      || t.match(/"percentDurationWatched":\\s*([0-9.]+)/);
+    return m ? Number(m[1]) : null;
+  };
+  const walk = (o) => {
+    if (!o || typeof o !== 'object') return;
+    let id = null, node = null;
+    if (o.lockupViewModel && /VIDEO/.test(o.lockupViewModel.contentType || 'VIDEO')) { id = o.lockupViewModel.contentId; node = o.lockupViewModel; }
+    else if (o.videoRenderer) { id = o.videoRenderer.videoId; node = o.videoRenderer; }
+    if (id && node) {
+      if (!seen.has(id)) { seen.add(id); items.push({ videoId: id, pct: pctIn(node) }); }
+      return;
+    }
+    for (const k in o) walk(o[k]);
+  };
+  walk(data.contents);
+  return { state, items };
 })()`;

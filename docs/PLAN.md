@@ -20,7 +20,10 @@ This document covers *how* the tool is structured and built, and what the dashbo
 - **Pacing (§6.6):** every value is a per-job setting, changeable mid-run; presets
   cautious / balanced / **fast (default)** / unlimited; caps of 0 = no limit. Owner's rule:
   faster is better as long as YouTube doesn't push back.
-- **Next step: M3, hardening** (§9). What M2 added, to build on:
+- **M3 in progress** (`docs/M3.md`): history spot checks + paused-history guard done
+  (`src/engine/spotcheck.ts`); they found that **Music-category videos** only get a full bar
+  when played through (§6.2, setting `musicVideos`). Next in M3: forced-failure tests,
+  notifications, Music on `music.youtube.com`, the acceptance run. What M2 added, to build on:
   - `src/main.ts` + `src/server/service.ts`: the service owns the one runner (start / pause /
     resume on boot), sharing the run lock (`src/engine/lock.ts`) with `rr run`. Runner progress
     reaches the UI through `RunOptions.onUpdate` → SSE `/api/stream`.
@@ -217,6 +220,15 @@ most the item in progress, and that item is retried on resume.
    2026-12-02, `docs/M1.md`). Activity alone or logo-exit alone was not enough.
 9. Collect the evidence (§6.4) → `done`, or `failed` if the evidence is missing.
 
+**Songs** keep no resume point. The recipe above records the watch, final report included, but
+YouTube shows a **~10% bar**, and replaying the same way doesn't change it; played all the way
+through they show 100% (test account, 2026-12-02). Most are in YouTube's **Music** category
+(read from the player response), but not all: an official song upload filed under "Film &
+Animation" behaved the same, and nothing else on the page tells them apart. The per-job setting
+`musicVideos` picks **quick** (default: the recipe above, short bar for songs) or **full**:
+Music-category videos play through right away, and any video whose bar comes out short in a spot
+check (§6.4) is retried in full.
+
 ### 6.3 Search and post handlers
 
 - **Search:** `Page.navigate` → `/results?search_query=<urlencoded>`. Wait until the results show
@@ -228,19 +240,26 @@ most the item in progress, and that item is retried on resume.
 | Level | How | When |
 |---|---|---|
 | **Per item** | Watch Chrome's network traffic and require YouTube's **playback/watch-time reporting requests** (`/api/stats/playback`, `/api/stats/watchtime`) to succeed, including the **final** watchtime report (`final=1`) with the player at the end, which is what gives a full history bar. For searches, require the search request to succeed. Save which requests were seen as `evidence_json`. | Every item |
-| **Spot check** | Open `/feed/history` and confirm the last few replayed video IDs are there. | Every ~25 items, plus at the start |
+| **Spot check** ✅ M3 | Open `/feed/history` and confirm the most recent unchecked videos are there **with a full bar** (`lockupViewModel.contentId` + `thumbnailOverlayProgressBarViewModel.startPercent`). Settings: `spotCheckEvery` (25, 0 = off), `spotCheckSize` (10), `fullBarPct` (90). | Every 25 items, plus at the start of each run |
 | **Manual** | The dashboard links straight to My Activity for a human check. | Whenever you like |
 
-If a spot check fails, the job **pauses**. It doesn't keep going, because the likely causes are
-a sign-out, paused history or a changed YouTube page. Items since the last successful spot check
-are re-queued.
+If **most** of the sample is missing (≥ half and ≥ 3), or history shows as paused, the job
+**pauses**: the likely causes are a sign-out, paused history or a changed YouTube page. Every
+video since the last good check (`jobs.history_checked_at`) is re-queued. A **few** missing or
+short-bar videos are re-queued once; still missing after that → `failed` ("not in YouTube
+history"), still short → a warning only. Music-category videos in quick mode are expected to show
+a short bar (§6.2) and aren't retried; in full mode a short-bar retry plays the video through.
+YouTube updates a bar a little late (10% two seconds after a replay, 100% later), so a check only
+looks at videos finished at least a minute earlier, and one last check runs before a job
+completes. Code: `src/engine/spotcheck.ts`.
 
 ### 6.5 Guards (auto-pause conditions)
 
 - **Identity:** the signed-in account and channel must match the `expected_identity` captured
   at sign-in. This catches sign-outs and the wrong brand channel. The identity comes from the
   page's own config (`ytcfg`).
-- **History paused:** the `/feed/history` page shows the "paused" banner → pause.
+- **History paused:** ✅ M3: checked with every spot check (start of a run, then every 25
+  items) → pause, and the videos since the last good check go back in the queue.
 - **Bot challenge:** a CAPTCHA, "unusual traffic" page or Google sign-in wall → pause, plus a
   notification.
 - **Chrome died or stopped responding** → restart Chrome (supervisord), reconnect, resume.
