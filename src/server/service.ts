@@ -37,6 +37,8 @@ export interface ServiceDeps {
 export class Service extends EventEmitter<{ push: [Push] }> {
   state: RunnerState = { jobId: null, phase: 'idle', entryId: null, step: null, error: null };
   private ac: AbortController | null = null;
+  /** The item being replayed and its skip switch ("Skip this one"). */
+  private item: { entryId: number; ac: AbortController } | null = null;
   private running: Promise<RunSummary | null> | null = null;
   private shuttingDown = false;
   private log: (m: string) => void;
@@ -91,6 +93,10 @@ export class Service extends EventEmitter<{ push: [Push] }> {
       signal: ac.signal,
       log: (m) => this.log(`[job ${jobId}] ${m}`),
       ...this.deps.runOptions,
+      itemSignal: (entryId) => {
+        this.item = { entryId, ac: new AbortController() };
+        return this.item.ac.signal;
+      },
       onUpdate: (u) => {
         if (u.type === 'item') {
           this.state.entryId = u.entryId;
@@ -119,6 +125,7 @@ export class Service extends EventEmitter<{ push: [Push] }> {
           updateJob(db, jobId, { status: 'running', pause_reason: null });
         this.state = { jobId: null, phase: 'idle', entryId: null, step: null, error: null };
         this.ac = null;
+        this.item = null;
         this.running = null;
         this.notify(jobId);
       });
@@ -142,6 +149,19 @@ export class Service extends EventEmitter<{ push: [Push] }> {
     void n.send({ event, jobId, jobName: job.name, title: `Rewind Relay: “${job.name}” ${what}`, message }).then((sent) => {
       if (sent && !sent.ok) addEvent(this.deps.db, jobId, 'warn', `notification not delivered: ${sent.error}`);
     });
+  }
+
+  /** "Skip this one": stop the item being replayed now and mark it skipped; the run carries on.
+   *  `entryId` guards against skipping the next item by mistake (a late click). */
+  skipCurrent(jobId: number, entryId: number): void {
+    const it = this.item;
+    if (this.state.jobId !== jobId || !it || it.entryId !== entryId || this.state.entryId !== entryId)
+      throw new ServiceError(409, 'That item is no longer being replayed.');
+    if (!it.ac.signal.aborted) {
+      this.state.step = 'Skipping';
+      it.ac.abort();
+      this.emit('push', { type: 'step', jobId, entryId, message: 'Skipping' });
+    }
   }
 
   /** Pause after the current item. Resolves when the runner has stopped. */

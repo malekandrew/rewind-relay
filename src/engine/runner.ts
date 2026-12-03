@@ -35,7 +35,8 @@ const ITEM_TIMEOUT_MS = 5 * 60_000;
 /** What the runner drives. The browser in production; a fake in tests. */
 export interface ReplayTarget {
   identity(): Promise<P.Identity>;
-  replay(e: Entry, s: Settings, log: (m: string) => void): Promise<HandlerResult>;
+  /** `skip` aborts when the user skips this item: stop driving the browser and return soon. */
+  replay(e: Entry, s: Settings, log: (m: string) => void, skip?: AbortSignal): Promise<HandlerResult>;
   /** Reads /feed/history for spot checks. Optional: without it, spot checks are skipped. */
   history?(): Promise<P.HistoryPage>;
   close(): Promise<void>;
@@ -65,7 +66,11 @@ export interface RunOptions {
   historySettleMs?: number;
   /** Live progress for the dashboard: log events, the item being replayed, its current step. */
   onUpdate?: (u: RunnerUpdate) => void;
+  /** A fresh signal per item; aborting it skips that item ("Skip this one"). */
+  itemSignal?: (entryId: number) => AbortSignal;
 }
+
+export const SKIPPED_BY_USER = 'skipped by user';
 
 export type RunnerUpdate =
   | { type: 'event'; event: EventRow }
@@ -240,20 +245,33 @@ export async function runJob(db: Db, jobRef: number | string, target: ReplayTarg
       markInProgress(db, e.id);
       opts.onUpdate?.({ type: 'item', entryId: e.id });
       ev('info', `#${e.seq} ${describe(e)} (from ${e.source_time.slice(0, 10)})`, e.id);
+      const skip = opts.itemSignal?.(e.id);
       let r: HandlerResult;
       try {
         r = await withTimeout(target.replay(e, s, (m) => {
             out(`    ${m}`);
             opts.onUpdate?.({ type: 'step', entryId: e.id, message: m });
-          }), ITEM_TIMEOUT_MS, 'item');
+          }, skip), ITEM_TIMEOUT_MS, 'item');
       } catch (err) {
         const msg = (err as Error).message;
-        if (msg.startsWith('Chrome connection lost')) {
+        if (msg.startsWith('Chrome connection lost') && !skip?.aborted) {
           finishEntry(db, e.id, 'pending', { reason: msg });
           ev('warn', `${msg}: item re-queued`, e.id);
           continue;
         }
         r = { status: 'failed', reason: msg, ms: 0 };
+      }
+
+      // The user skipped it: whatever the handler managed, it counts as skipped. skip_reason 'user'
+      // is the same sticky skip as the Items page's Skip, so Unskip there puts it back.
+      if (skip?.aborted) {
+        finishEntry(db, e.id, 'skipped', { reason: 'user', evidence: r.evidence });
+        summary.processed++;
+        summary.skipped++;
+        finalChecked = false;
+        ev('info', `#${e.seq} skipped from the dashboard (${(r.ms / 1000).toFixed(1)}s)`, e.id);
+        await sleep(itemDelayMs(s), signal);
+        continue;
       }
 
       const pr = r.status === 'failed' ? pauseReasonFor(r.reason) : null;
@@ -315,6 +333,21 @@ export async function runJob(db: Db, jobRef: number | string, target: ReplayTarg
   }
 }
 
+/** The driver as a handler sees it during one item: once `skip` aborts, every browser call
+ *  throws, so the handler stops at its next step (its waits poll the page every 100–400 ms). */
+function skippable(d: BrowserDriver, skip: AbortSignal): BrowserDriver {
+  return new Proxy(d, {
+    get(t, k, r) {
+      const v = Reflect.get(t, k, r) as unknown;
+      if (typeof v !== 'function' || k === 'isConnected' || k === 'close' || k === 'onRequestDone') return v;
+      return (...a: unknown[]) => {
+        if (skip.aborted) return Promise.reject(new Error(SKIPPED_BY_USER));
+        return (v as (...x: unknown[]) => unknown).apply(t, a);
+      };
+    },
+  });
+}
+
 /** The real target: Chrome over the DevTools Protocol, reconnecting if Chrome restarts. */
 export async function browserTarget(cdp: { host: string; port: number }, log: (m: string) => void): Promise<ReplayTarget> {
   let b: BrowserDriver | null = null;
@@ -346,8 +379,14 @@ export async function browserTarget(cdp: { host: string; port: number }, log: (m
       await d.navigate('about:blank').catch(() => undefined);
       return page;
     },
-    async replay(e, s, itemLog) {
-      const d = await driver();
+    async replay(e, s, itemLog, skip) {
+      const raw = await driver();
+      const d = skip ? skippable(raw, skip) : raw;
+      const onSkip = () => {
+        itemLog('skipped by the user: leaving the page');
+        void raw.navigate('about:blank', 10_000).catch(() => undefined);
+      };
+      skip?.addEventListener('abort', onSkip, { once: true });
       const res = await (async (): Promise<HandlerResult> => {
         switch (e.kind) {
           case 'watch':
@@ -366,9 +405,9 @@ export async function browserTarget(cdp: { host: string; port: number }, log: (m
           default:
             return { status: 'skipped', reason: `nothing to replay for kind ${e.kind}`, ms: 0 };
         }
-      })();
+      })().finally(() => skip?.removeEventListener('abort', onSkip));
       // A dropped connection is Chrome's fault, not the item's: retry it after reconnecting.
-      if (res.status === 'failed' && !d.isConnected()) throw new Error(`Chrome connection lost (${res.reason})`);
+      if (res.status === 'failed' && !raw.isConnected()) throw new Error(`Chrome connection lost (${res.reason})`);
       return res;
     },
     async close() {

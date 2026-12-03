@@ -167,6 +167,8 @@ function NowReplaying({ j, step, running }: { j: Overview; step: string | null; 
   useInterval(() => setTick((t) => t + 1), running && visible ? 3000 : null);
   const cur = running ? j.current : null;
   const item = cur ?? j.next;
+  const [run, busy] = useAction();
+  const skipping = step === 'Skipping';
   return (
     <section className="card" aria-label="Now replaying">
       <h2>{cur ? 'Now replaying' : 'Up next'}</h2>
@@ -214,11 +216,22 @@ function NowReplaying({ j, step, running }: { j: Overview; step: string | null; 
       ) : (
         <span className="muted">{j.total ? 'Nothing left to replay.' : 'No items imported yet.'}</span>
       )}
-      <div className="row">
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
         <Link to={`/m/${j.id}/browser`} className="pill">
           <Icon name="monitor" size={20} />
           Live browser
         </Link>
+        {cur && (
+          <button
+            type="button"
+            className="pill"
+            disabled={busy || skipping}
+            title="Stop this item now and mark it skipped. You can unskip it later on the Items page."
+            onClick={() => void run(() => post(`/api/jobs/${j.id}/skip-current`, { entryId: cur.id }))}
+          >
+            {skipping ? 'Skipping…' : 'Skip this one'}
+          </button>
+        )}
       </div>
     </section>
   );

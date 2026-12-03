@@ -322,6 +322,13 @@ export async function buildApp(o: AppOptions): Promise<FastifyInstance> {
     return summary(getJob(db, j.id)!);
   });
 
+  app.post('/api/jobs/:id/skip-current', async (req) => {
+    const j = job(req);
+    const { entryId } = z.object({ entryId: z.number().int().positive() }).parse(req.body);
+    service.skipCurrent(j.id, entryId);
+    return { ok: true };
+  });
+
   app.post('/api/jobs/:id/pause', async (req) => {
     const j = job(req);
     void service.pause(j.id); // returns once the current item is finished; the UI follows over SSE
