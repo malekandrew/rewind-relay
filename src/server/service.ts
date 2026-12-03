@@ -6,7 +6,8 @@ import { EventEmitter } from 'node:events';
 import { ensureProfile, type CdpAddr } from '../browser/chrome.js';
 import { acquireLock } from '../engine/lock.js';
 import { browserTarget, runJob, type ReplayTarget, type RunSummary, type RunnerUpdate } from '../engine/runner.js';
-import { addEvent, listJobs, mustGetJob, updateJob, type Db } from '../store/db.js';
+import { addEvent, jobStats, listJobs, mustGetJob, updateJob, type Db } from '../store/db.js';
+import type { Notifier } from './notify.js';
 
 export type Push =
   | (RunnerUpdate & { jobId: number })
@@ -30,6 +31,7 @@ export interface ServiceDeps {
   makeTarget?: (cdp: CdpAddr, log: (m: string) => void) => Promise<ReplayTarget>;
   ensureProfile?: (cdp: CdpAddr, profile: string, log: (m: string) => void) => Promise<void>;
   runOptions?: { sleep?: (ms: number, signal?: AbortSignal) => Promise<void> };
+  notifier?: Notifier;
 }
 
 export class Service extends EventEmitter<{ push: [Push] }> {
@@ -99,9 +101,13 @@ export class Service extends EventEmitter<{ push: [Push] }> {
       },
     })
       .then(
-        (r) => r,
+        (r) => {
+          this.announce(jobId, r);
+          return r;
+        },
         (e: Error) => {
           this.log(`runner crashed: ${e.message}`);
+          this.alert(jobId, 'error', 'stopped with an error', e.message);
           return null;
         },
       )
@@ -116,6 +122,26 @@ export class Service extends EventEmitter<{ push: [Push] }> {
         this.running = null;
         this.notify(jobId);
       });
+  }
+
+  /** A pause the job made itself (not the user's Pause) or the end of the job: tell the owner. */
+  private announce(jobId: number, r: RunSummary) {
+    const job = mustGetJob(this.deps.db, jobId);
+    if (r.stop === 'completed' && job.status === 'completed') {
+      const by = jobStats(this.deps.db, jobId).byStatus;
+      const failed = by.failed ? `, ${by.failed} failed (Retry on the dashboard)` : '';
+      this.alert(jobId, 'completed', 'finished', `${by.done ?? 0} replayed${failed}.`);
+    } else if (r.stop === 'paused' && job.status === 'paused' && job.pause_reason && !this.shuttingDown)
+      this.alert(jobId, 'paused', 'paused', `${job.pause_reason}. Fix it, then press Resume on the dashboard.`);
+  }
+
+  private alert(jobId: number, event: 'paused' | 'completed' | 'error', what: string, message: string) {
+    const n = this.deps.notifier;
+    if (!n) return;
+    const job = mustGetJob(this.deps.db, jobId);
+    void n.send({ event, jobId, jobName: job.name, title: `Rewind Relay: “${job.name}” ${what}`, message }).then((sent) => {
+      if (sent && !sent.ok) addEvent(this.deps.db, jobId, 'warn', `notification not delivered: ${sent.error}`);
+    });
   }
 
   /** Pause after the current item. Resolves when the runner has stopped. */
@@ -145,6 +171,7 @@ export class Service extends EventEmitter<{ push: [Push] }> {
     } catch (e) {
       updateJob(this.deps.db, job.id, { status: 'paused', pause_reason: `Could not resume after restart: ${(e as Error).message}` });
       this.notify(job.id);
+      this.alert(job.id, 'paused', 'paused', `Could not resume after the server restarted: ${(e as Error).message}`);
     }
   }
 

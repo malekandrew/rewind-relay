@@ -107,6 +107,8 @@ const MIGRATIONS: string[] = [
   `ALTER TABLE jobs ADD COLUMN identity_json TEXT;`,
   // Spot checks (PLAN §6.4): videos finished after this were not yet seen in YouTube history.
   `ALTER TABLE jobs ADD COLUMN history_checked_at TEXT;`,
+  // M3: server-wide settings (notifications), one JSON value per key.
+  `CREATE TABLE app_settings (key TEXT PRIMARY KEY, value_json TEXT NOT NULL);`,
 ];
 
 export function openDb(path: string): Db {
@@ -127,6 +129,20 @@ export function openDb(path: string): Db {
 }
 
 const now = () => new Date().toISOString();
+
+// ---- server-wide settings --------------------------------------------------
+
+export function getAppSetting<T>(db: Db, key: string): T | null {
+  const r = db.prepare('SELECT value_json FROM app_settings WHERE key = ?').get(key) as { value_json: string } | undefined;
+  return r ? (JSON.parse(r.value_json) as T) : null;
+}
+
+export function setAppSetting(db: Db, key: string, value: unknown): void {
+  db.prepare('INSERT INTO app_settings (key, value_json) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json').run(
+    key,
+    JSON.stringify(value),
+  );
+}
 
 // ---- jobs ----------------------------------------------------------------
 

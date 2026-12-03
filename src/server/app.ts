@@ -38,6 +38,7 @@ import {
 } from '../store/db.js';
 import { importTakeoutFile, TakeoutFormatError } from '../takeout/import.js';
 import { Auth } from './auth.js';
+import { Notifier } from './notify.js';
 import { Service, ServiceError, type Push } from './service.js';
 
 export interface AppOptions {
@@ -51,6 +52,8 @@ export interface AppOptions {
   novnc?: { dir: string; port: number; password: string } | null;
   /** Tests stub the browser checks. */
   checkAccount?: (cdp: CdpAddr) => Promise<AccountCheck>;
+  /** Webhook notifications (System page). */
+  notifier?: Notifier;
 }
 
 const JobId = z.object({ id: z.coerce.number().int().positive() });
@@ -59,6 +62,7 @@ const PUBLIC = new Set(['/api/login', '/api/logout', '/api/session']);
 
 export async function buildApp(o: AppOptions): Promise<FastifyInstance> {
   const { db, service, auth } = o;
+  const notifier = o.notifier ?? new Notifier(db);
   const app = Fastify({ logger: false, bodyLimit: 1 << 20 });
 
   // Takeout uploads come as the raw file body.
@@ -176,7 +180,21 @@ export async function buildApp(o: AppOptions): Promise<FastifyInstance> {
       database: dbOk,
       runner: service.state,
       cliRunner: lockHolder(dbPathOf(db)) !== null && service.state.phase === 'idle',
+      notifications: { on: !!notifier.config().url, last: notifier.last },
     };
+  });
+
+  // ---- notifications -----------------------------------------------------------
+  app.get('/api/notifications', async () => ({ ...notifier.config(), last: notifier.last }));
+  app.put('/api/notifications', async (req) => ({ ...notifier.save(req.body), last: notifier.last }));
+  app.post('/api/notifications/test', async () => {
+    if (!notifier.config().url) throw new ServiceError(400, 'Add a webhook URL first.');
+    const r = await notifier.send(
+      { event: 'test', title: 'Rewind Relay: test notification', message: 'Notifications work. You’ll hear from the server when a migration pauses itself or finishes.' },
+      true,
+    );
+    if (!r?.ok) throw new ServiceError(502, `Not delivered: ${r?.error ?? 'unknown error'}`);
+    return { last: r };
   });
 
   app.get('/api/profiles', async () => ({ profiles: listProfiles(), active: activeProfile() }));

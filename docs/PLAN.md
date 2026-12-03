@@ -21,17 +21,18 @@ This document covers *how* the tool is structured and built, and what the dashbo
   cautious / balanced / **fast (default)** / unlimited; caps of 0 = no limit. Owner's rule:
   faster is better as long as YouTube doesn't push back.
 - **M3 in progress** (`docs/M3.md`): history spot checks + paused-history guard done
-  (`src/engine/spotcheck.ts`); they found that **Music-category videos** only get a full bar
-  when played through (§6.2, setting `musicVideos`). Next in M3: forced-failure tests,
-  notifications, Music on `music.youtube.com`, the acceptance run. What M2 added, to build on:
+  (`src/engine/spotcheck.ts`); they found that **songs** only get a full bar when played
+  through (§6.2, setting `musicVideos`). Forced failures (sign-out + Chrome restart, history
+  paused mid-run) pause correctly and lose nothing. Webhook notifications (System page,
+  `src/server/notify.ts`) are in. Next in M3: Music on `music.youtube.com`, "skip this one",
+  the acceptance run. What M2 added, to build on:
   - `src/main.ts` + `src/server/service.ts`: the service owns the one runner (start / pause /
     resume on boot), sharing the run lock (`src/engine/lock.ts`) with `rr run`. Runner progress
     reaches the UI through `RunOptions.onUpdate` → SSE `/api/stream`.
   - `src/server/app.ts`: REST API, screenshot, noVNC behind the dashboard login.
   - `src/browser/chrome.ts`: Chrome profile per job (service writes `/data/chrome-profile`, closes
     Chrome, supervisord restarts it) and `checkAccount` (email, brand, avatar, history on/off).
-  - `web/`: the dashboard (React + Vite). Notifications show "Coming in a later version" in
-    Server health; there's no "skip the item in progress" yet.
+  - `web/`: the dashboard (React + Vite). There's no "skip the item in progress" yet.
 - **Where it runs during development:** any machine can build and unit-test (`npm test`,
   44 tests). Live tests need the Docker container with Chrome signed in to the **test
   account** (`docker compose up -d --build`; dashboard on :8080; `docker exec rewind-relay rr …`).
@@ -301,7 +302,7 @@ What it does is below; how it looks is §7a.
 - **Auth:** a single password (from an environment variable) with a session cookie. Only
   reachable over the LAN or a VPN.
 - **Optional notifications:** a webhook (e.g. Home Assistant or ntfy) when a job pauses itself
-  or finishes.
+  or finishes. ✅ M3 (System → Notifications, or `RR_NOTIFY_URL`).
 
 ## 7a. Dashboard design (approved: v3 "Studio feel")
 

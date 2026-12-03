@@ -140,6 +140,22 @@ export interface SystemInfo {
   database: boolean;
   runner: RunnerState;
   cliRunner: boolean;
+  notifications: { on: boolean; last: NotifyLast | null };
+}
+
+export interface NotifyLast {
+  at: string;
+  ok: boolean;
+  event: 'paused' | 'completed' | 'error' | 'test';
+  error?: string;
+}
+
+export interface NotifyConfig {
+  url: string;
+  format: 'ntfy' | 'json';
+  onPause: boolean;
+  onFinish: boolean;
+  last: NotifyLast | null;
 }
 
 export interface EntriesPage {
@@ -213,4 +229,5 @@ export function uploadWithProgress<T>(url: string, body: Blob | Uint8Array, onPr
 export const get = <T>(url: string) => api<T>('GET', url);
 export const post = <T>(url: string, body?: unknown) => api<T>('POST', url, body ?? {});
 export const patch = <T>(url: string, body: unknown) => api<T>('PATCH', url, body);
+export const put = <T>(url: string, body: unknown) => api<T>('PUT', url, body);
 export const del = <T>(url: string) => api<T>('DELETE', url);

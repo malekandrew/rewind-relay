@@ -1,7 +1,7 @@
 // Migrations home (S-Main), System, and the sign-in screen.
 
-import { useState } from 'react';
-import { get, post, type JobSummary, type SystemInfo } from '../api';
+import { useEffect, useState } from 'react';
+import { get, post, put, type JobSummary, type NotifyConfig, type SystemInfo } from '../api';
 import { Shell, Spinner, StatusBadge } from '../components/Shell';
 import { day, duration, finishesAt, fmt, letter, letterColor, monthYear, pauseText, processed, remaining } from '../format';
 import { Icon, LogoMark } from '../icons';
@@ -208,9 +208,112 @@ export function HealthCard() {
             'Runner',
             s.runner.phase !== 'idle' ? `Migration #${s.runner.jobId} · ${s.runner.phase}` : s.cliRunner ? 'A command-line run is active' : 'Idle',
           )}
-          {row(null, 'Notifications', 'Coming in a later version')}
+          {row(
+            !s.notifications.on ? null : s.notifications.last ? s.notifications.last.ok : null,
+            'Notifications',
+            !s.notifications.on
+              ? 'Off'
+              : s.notifications.last && !s.notifications.last.ok
+                ? `Last one failed: ${s.notifications.last.error}`
+                : 'On',
+          )}
         </div>
       )}
+    </section>
+  );
+}
+
+function NotificationsCard() {
+  const [c, setC] = useState<NotifyConfig | null>(null);
+  const [url, setUrl] = useState('');
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    void get<NotifyConfig>('/api/notifications').then((r) => {
+      setC(r);
+      setUrl(r.url);
+    });
+  }, []);
+  if (!c) return null;
+  const save = async (patch: Partial<NotifyConfig>) => {
+    setMsg(null);
+    try {
+      const { last: _l, ...cur } = c;
+      const r = await put<NotifyConfig>('/api/notifications', { ...cur, ...patch });
+      setC(r);
+      setUrl(r.url);
+      return true;
+    } catch (e) {
+      setMsg({ ok: false, text: (e as Error).message });
+      return false;
+    }
+  };
+  const test = async () => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      if (url.trim() !== c.url && !(await save({ url }))) return;
+      await post('/api/notifications/test');
+      setMsg({ ok: true, text: 'Sent. Check your phone or Home Assistant.' });
+    } catch (e) {
+      setMsg({ ok: false, text: (e as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="card" aria-label="Notifications">
+      <h2>Notifications</h2>
+      <span className="small muted">
+        Get a message when a migration pauses itself (signed out, watch history paused, a bot check…) or finishes, instead of
+        finding out later. Works with ntfy (app on your phone), Home Assistant webhooks, or anything that accepts a POST.
+      </span>
+      <div className="fld">
+        <label htmlFor="nurl">Webhook URL</label>
+        <input
+          id="nurl"
+          type="url"
+          placeholder="https://ntfy.sh/your-secret-topic"
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          onBlur={() => url.trim() !== c.url && void save({ url })}
+        />
+      </div>
+      <div className="col" style={{ gap: 4 }}>
+        <span className="small muted">Format</span>
+        <label className="rd">
+          <input type="radio" name="nfmt" checked={c.format === 'ntfy'} onChange={() => void save({ format: 'ntfy' })} />
+          <span className="col">
+            <span>Text (ntfy)</span>
+            <span className="small muted">Message as plain text, title and priority in headers</span>
+          </span>
+        </label>
+        <label className="rd">
+          <input type="radio" name="nfmt" checked={c.format === 'json'} onChange={() => void save({ format: 'json' })} />
+          <span className="col">
+            <span>JSON (Home Assistant, n8n…)</span>
+            <span className="small muted">{'{ title, message, event, jobId, jobName }'}</span>
+          </span>
+        </label>
+      </div>
+      <div className="col" style={{ gap: 4 }}>
+        <span className="small muted">Send one when a migration</span>
+        <label className="rd">
+          <input type="checkbox" checked={c.onPause} onChange={(e) => void save({ onPause: e.target.checked })} />
+          <span>pauses itself or stops with an error</span>
+        </label>
+        <label className="rd">
+          <input type="checkbox" checked={c.onFinish} onChange={(e) => void save({ onFinish: e.target.checked })} />
+          <span>finishes</span>
+        </label>
+      </div>
+      <div className="row" style={{ gap: 12, flexWrap: 'wrap' }}>
+        <button type="button" className="pill" disabled={busy || !url.trim()} onClick={() => void test()}>
+          Send a test
+        </button>
+        {msg && <span className={`small ${msg.ok ? 'muted' : 'err-text'}`}>{msg.text}</span>}
+      </div>
+      <span className="xs muted">Anyone who knows an ntfy topic can read it: pick a long, random topic name.</span>
     </section>
   );
 }
@@ -222,6 +325,7 @@ export function System() {
       <h1>System</h1>
       <div className="cards">
         <HealthCard />
+        <NotificationsCard />
         <section className="card">
           <h2>Browser</h2>
           <div>

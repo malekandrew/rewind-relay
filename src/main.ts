@@ -5,6 +5,7 @@
 import { dirname, join } from 'node:path';
 import { Auth } from './server/auth.js';
 import { buildApp } from './server/app.js';
+import { Notifier } from './server/notify.js';
 import { Service } from './server/service.js';
 import { openDb } from './store/db.js';
 
@@ -19,12 +20,14 @@ async function main() {
 
   const db = openDb(dbPath);
   const auth = new Auth(password, join(dirname(dbPath), 'session.key'));
-  const service = new Service({ db, dbPath, cdp, log });
+  const notifier = new Notifier(db, { ...(env.RR_NOTIFY_URL && { envUrl: env.RR_NOTIFY_URL }), log });
+  const service = new Service({ db, dbPath, cdp, log, notifier });
   const app = await buildApp({
     db,
     service,
     auth,
     cdp,
+    notifier,
     ...(env.RR_WEB_ROOT && { webRoot: env.RR_WEB_ROOT }),
     novnc: env.VNC_PASSWORD
       ? { dir: env.RR_NOVNC_DIR ?? '/usr/share/novnc', port: Number(env.RR_NOVNC_PORT ?? 6080), password: env.VNC_PASSWORD }
