@@ -13,6 +13,8 @@ interface FakeOpts {
   status?: string;
   /** The first seek never loads (buffering for good). */
   stallFirstSeek?: boolean;
+  /** YouTube accepts nothing (no reporting requests at all). */
+  noPings?: boolean;
 }
 
 /** A player whose clock runs 20× real time. Sends YouTube's reporting requests like the real one. */
@@ -40,6 +42,7 @@ function fakePlayer(o: FakeOpts) {
     }
   };
   const ping = (path: string, q: Record<string, string | number>) => {
+    if (o.noPings) return;
     const url = `https://${host}.youtube.com${path}?${new URLSearchParams({ docid: id, ...Object.fromEntries(Object.entries(q).map(([k, v]) => [k, String(v)])) })}`;
     const r: NetRecord = { requestId: String(Math.random()), url, method: 'GET', resourceType: 'Ping', status: 204, finished: true, errorText: undefined };
     for (const l of listeners) l(r);
@@ -146,6 +149,13 @@ describe('watch handler (fake player)', () => {
     const { d } = fakePlayer({ len: 300, status: 'UNPLAYABLE' });
     const r = await replayWatch(d, 'vid00000004', () => {}, { ...fast, site: 'music' });
     expect(r).toMatchObject({ status: 'skipped', reason: NOT_ON_MUSIC });
+  });
+
+  it('a live stream is opened briefly; done only with an accepted playback report', async () => {
+    const live = fakePlayer({ len: -1 });
+    expect(await replayWatch(live.d, 'live0000001', () => {}, { ...fast, liveMs: 10 })).toMatchObject({ status: 'done', reason: 'live stream: opened briefly, no seek' });
+    const silent = fakePlayer({ len: -1, noPings: true });
+    expect((await replayWatch(silent.d, 'live0000002', () => {}, { ...fast, liveMs: 10 })).status).toBe('failed');
   });
 
   it('YouTube: the usual recipe, leaving via the logo', async () => {

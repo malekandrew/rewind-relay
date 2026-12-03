@@ -25,7 +25,7 @@ This document covers *how* the tool is structured and built, and what the dashbo
   through (§6.2, setting `musicVideos`). Forced failures (sign-out + Chrome restart, history
   paused mid-run) pause correctly and lose nothing. Webhook notifications (System page,
   `src/server/notify.ts`), "Skip this one" and YouTube Music items replayed on
-  `music.youtube.com` (§6.2) are in. Next in M3: Shorts and live streams, then the acceptance run. What M2 added, to build on:
+  `music.youtube.com` (§6.2) are in; Shorts and live streams work. Next in M3: the acceptance run. What M2 added, to build on:
   - `src/main.ts` + `src/server/service.ts`: the service owns the one runner (start / pause /
     resume on boot), sharing the run lock (`src/engine/lock.ts`) with `rr run`. Runner progress
     reaches the UI through `RunOptions.onUpdate` → SSE `/api/stream`.
@@ -435,7 +435,7 @@ Dashboard design: approved v3 "Studio feel", specified in §7a.
 
 - ~~**YouTube Music:** does replaying on `music.youtube.com` record it as a Music watch?~~ Yes;
   `www` records it as YouTube (M3, §6.2).
-- **Shorts / live streams / premieres** with the seek recipe.
+- ~~**Shorts / live streams** with the seek recipe.~~ Work (M3 §7). Premieres not tested.
 - How strict YouTube is at our pace over **days** (CAPTCHAs?). Start slow, measure, then adjust.
 - Whether the history **spot check** can also cover searches automatically (My Activity), or
   those stay a manual check.

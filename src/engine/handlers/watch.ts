@@ -195,7 +195,10 @@ export async function replayWatch(
       log(`live stream: keeping it open ${liveMs / 1000}s`);
       await sleep(liveMs);
       await b.evaluate(P.STOP_PLAYER);
-      return result('done', 'live stream: opened briefly, no seek');
+      // No end to seek to, so no final report: a playback report YouTube accepted is the proof
+      // (spot checks found both live streams tested in history, M3).
+      const pb = collectWatchEvidence(videoId, records).playback.some((h) => h.ok);
+      return pb ? result('done', 'live stream: opened briefly, no seek') : result('failed', `live stream: no accepted playback ping for ${videoId}`);
     }
 
     // Like a person: let it really play a few seconds from the start first. Music videos keep
