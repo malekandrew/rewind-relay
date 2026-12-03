@@ -20,12 +20,14 @@ This document covers *how* the tool is structured and built, and what the dashbo
 - **Pacing (§6.6):** every value is a per-job setting, changeable mid-run; presets
   cautious / balanced / **fast (default)** / unlimited; caps of 0 = no limit. Owner's rule:
   faster is better as long as YouTube doesn't push back.
-- **M3 in progress** (`docs/M3.md`): history spot checks + paused-history guard done
+- **M3 done** (`docs/M3.md`): history spot checks + paused-history guard done
   (`src/engine/spotcheck.ts`); they found that **songs** only get a full bar when played
   through (§6.2, setting `musicVideos`). Forced failures (sign-out + Chrome restart, history
   paused mid-run) pause correctly and lose nothing. Webhook notifications (System page,
   `src/server/notify.ts`), "Skip this one" and YouTube Music items replayed on
-  `music.youtube.com` (§6.2) are in; Shorts and live streams work. Next in M3: the acceptance run. What M2 added, to build on:
+  `music.youtube.com` (§6.2) are in; Shorts and live streams work. The
+  several-hour acceptance run (2026-12-03) finished with 0 failures (`docs/M3.md` §8). Next: M4,
+  the real run. What M2 added, to build on:
   - `src/main.ts` + `src/server/service.ts`: the service owns the one runner (start / pause /
     resume on boot), sharing the run lock (`src/engine/lock.ts`) with `rr run`. Runner progress
     reaches the UI through `RunOptions.onUpdate` → SSE `/api/stream`.
@@ -420,7 +422,7 @@ google-chrome --user-data-dir=/data/profiles/<job> --remote-debugging-port=9222
 | **M0** ✅ go | **Browser spike**: Docker image with Chrome + Xvfb + noVNC + audio; `rr replay-one <videoId>` and `rr search-one "<q>"` over the DevTools Protocol | You sign in through noVNC **without Google blocking it**. One video registers with a full bar and one search registers, both on the **test account**. **This is the go/no-go milestone.** |
 | **M1** ✅ | Core: importer, planner, SQLite store, runner with resume, CLI `rr run` | A run of ~50 mixed items on the test account; kill and restart the container mid-run; history order and completeness are right. |
 | **M2** ✅ | Dashboard: jobs, upload, preview, browser setup, run view, entries, settings, auth, SSE | The whole flow works from a phone, with no CLI needed. README has real screenshots. |
-| **M3** | Hardening: guards, circuit breaker, spot checks, pacing, notifications, Music, posts, live streams, Shorts | A several-hour run on the test account with no babysitting. Forced failures (sign-out, history paused) pause the job correctly. |
+| **M3** ✅ | Hardening: guards, circuit breaker, spot checks, pacing, notifications, Music, posts, live streams, Shorts | A several-hour run on the test account with no babysitting. Forced failures (sign-out, history paused) pause the job correctly. |
 | **M4** | Deploy to a home server | It survives a host reboot and resumes on its own. Then: the real migration, after any channel move. |
 
 ## 9a. Test account

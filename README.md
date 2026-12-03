@@ -3,7 +3,7 @@
 > Replay your YouTube watch and search history from one Google account into another.
 
 **Status:** in development. The replay engine and the web dashboard work
-([M0](docs/M0.md), [M1](docs/M1.md), [M2](docs/M2.md)). Hardening is under way ([M3](docs/M3.md)):
+([M0](docs/M0.md), [M1](docs/M1.md), [M2](docs/M2.md)). Hardened and tested in a several-hour unattended run ([M3](docs/M3.md)):
 YouTube-history spot checks, pause guards, and phone notifications (ntfy or Home Assistant) when a
 migration pauses itself or finishes.
 
