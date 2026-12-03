@@ -5,7 +5,13 @@ import { z } from 'zod';
 export const Settings = z.object({
   videos: z.enum(['unique', 'all']).default('unique'),
   searches: z.enum(['unique', 'all']).default('unique'),
+  // What to replay, by type. Turning a type off leaves what's done alone; turning it back on
+  // later picks up where it left off. (Takeout doesn't mark Shorts: they're ordinary videos.)
+  includeVideos: z.boolean().default(true),
+  /** YouTube Music songs (watch entries under the "YouTube Music" header). */
   includeMusic: z.boolean().default(true),
+  includeSearches: z.boolean().default(true),
+  includeMusicSearches: z.boolean().default(true),
   includePosts: z.boolean().default(false),
   order: z.enum(['merged', 'separate']).default('merged'),
 
@@ -46,7 +52,7 @@ export const PACING_PRESETS = {
 export type PacingPreset = keyof typeof PACING_PRESETS;
 
 /** Settings that change which items are replayed (changing them re-plans). */
-export const PLAN_KEYS = ['videos', 'searches', 'includeMusic', 'includePosts', 'order'] as const;
+export const PLAN_KEYS = ['videos', 'searches', 'includeVideos', 'includeMusic', 'includeSearches', 'includeMusicSearches', 'includePosts', 'order'] as const;
 
 /** Parse `key=value` pairs from the command line into a settings patch. */
 export function parseSettingArgs(args: string[]): Partial<Settings> {

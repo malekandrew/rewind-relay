@@ -11,7 +11,7 @@ import { activeProfile, checkAccount, chromeUp, ensureProfile, listProfiles, PRO
 import { connect } from '../browser/driver.js';
 import { lockHolder } from '../engine/lock.js';
 import { estimateSeconds } from '../planner/estimate.js';
-import { applyPlan } from '../planner/plan.js';
+import { applyPlan, REPLAY_TYPES, typeOf, type ReplayType } from '../planner/plan.js';
 import { PACING_PRESETS, PLAN_KEYS, Settings, type PacingPreset } from '../settings.js';
 import {
   addEvent,
@@ -148,6 +148,7 @@ export async function buildApp(o: AppOptions): Promise<FastifyInstance> {
       byKindStatus: st.byKindStatus,
       bySkipReason: st.bySkipReason,
       plan: planBuckets(db, j.id),
+      types: typeCounts(db, j.id, j.settings),
       imports: listImports(db, j.id),
       estimateNonstopSec: estimateSeconds(pending, { ...j.settings, hourlyCap: 0, dailyCap: 0, quietHours: null }),
       current: cur ? entryView(cur) : null,
@@ -350,7 +351,12 @@ export async function buildApp(o: AppOptions): Promise<FastifyInstance> {
   app.post('/api/jobs/:id/browser/open', async (req) => {
     const j = job(req);
     notBusyWith(j, 'use the browser');
-    const { url } = z.object({ url: z.enum(['https://www.youtube.com/', 'https://accounts.google.com/', 'https://www.youtube.com/feed/history']) }).parse(req.body);
+    const { url } = z.object({ url: z.enum([
+        'https://www.youtube.com/',
+        'https://accounts.google.com/',
+        'https://www.youtube.com/feed/history',
+        'https://myactivity.google.com/activitycontrols/youtube',
+      ]) }).parse(req.body);
     await ensureProfile(o.cdp, j.profile);
     const d = await connect(o.cdp);
     try {
@@ -482,6 +488,34 @@ function pendingByKind(db: Db, jobId: number): Record<string, number> {
     .prepare("SELECT kind, COUNT(*) n FROM entries WHERE job_id = ? AND status IN ('pending', 'in_progress') GROUP BY kind")
     .all(jobId) as { kind: string; n: number }[])
     out[r.kind] = r.n;
+  return out;
+}
+
+/** Rules → What to replay: per type, what's done, what's left, and (when the type is off) how
+ *  many items it would add (unique items, approximately, in unique mode). */
+function typeCounts(db: Db, jobId: number, st: Settings) {
+  const out = Object.fromEntries(REPLAY_TYPES.map((t) => [t, { done: 0, left: 0, failed: 0, off: 0 }])) as Record<
+    ReplayType,
+    { done: number; left: number; failed: number; off: number }
+  >;
+  const rows = db
+    .prepare(
+      `SELECT kind, source, status, skip_reason, COUNT(*) n, COUNT(DISTINCT dedupe_key) u FROM entries
+       WHERE job_id = ? AND import_skip IS NULL GROUP BY kind, source, status, skip_reason`,
+    )
+    .all(jobId) as { kind: string; source: string; status: string; skip_reason: string | null; n: number; u: number }[];
+  for (const r of rows) {
+    const t = typeOf(r);
+    if (!t) continue;
+    const c = out[t];
+    if (r.status === 'done') c.done += r.n;
+    else if (r.status === 'pending' || r.status === 'in_progress') c.left += r.n;
+    else if (r.status === 'failed') c.failed += r.n;
+    else if (r.skip_reason?.startsWith('auto:toggle_')) {
+      const unique = r.kind === 'post' || (r.kind === 'watch' ? st.videos : st.searches) === 'unique';
+      c.off += unique && r.u ? r.u : r.n;
+    }
+  }
   return out;
 }
 

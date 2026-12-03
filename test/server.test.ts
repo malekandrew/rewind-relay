@@ -154,6 +154,21 @@ describe('dashboard flow', () => {
     expect(ov.counts.pending ?? 0).toBe(0);
     expect(ov.last24h).toBeGreaterThan(0);
     expect(ov.recent.length).toBeGreaterThan(0);
+
+    // What to replay: Music was off, so its items wait; turning it on later reopens the job
+    // and leaves what's done alone.
+    expect(ov.types.music).toMatchObject({ done: 0, left: 0 });
+    expect(ov.types.music.off).toBeGreaterThan(0);
+    expect(ov.types.music_searches.done).toBeGreaterThan(0); // its own switch, still on
+    const doneBefore = ov.counts.done;
+    ov = (await api('PATCH', `/api/jobs/${id}`, { settings: { includeMusic: true } })).body;
+    expect(ov.status).toBe('ready');
+    expect(ov.types.music.left).toBeGreaterThan(0);
+    expect(ov.counts.done).toBe(doneBefore);
+    // Turning videos off: pending videos wait, done ones stay done.
+    ov = (await api('PATCH', `/api/jobs/${id}`, { settings: { includeVideos: false } })).body;
+    expect(ov.types.videos.left).toBe(0);
+    expect(ov.types.videos.done).toBeGreaterThan(0);
   });
 
   it('entries: filters, search, skip / unskip / retry', async () => {

@@ -2,8 +2,8 @@
 // A Takeout .zip is opened in the browser and only the history files are uploaded.
 
 import { Unzip, UnzipInflate } from 'fflate';
-import { useRef, useState } from 'react';
-import { ApiError, api, del, type ImportRow, type Overview } from '../api';
+import { useRef, useState, useSyncExternalStore } from 'react';
+import { ApiError, del, uploadWithProgress, type ImportRow, type Overview } from '../api';
 import { fmt, monthYear } from '../format';
 import { Icon } from '../icons';
 import { useToast } from '../lib';
@@ -12,7 +12,7 @@ const MB = (n: number) => `${(n / 1048576).toFixed(1)} MB`;
 /** History files inside a Takeout zip (folder and file names vary by language). */
 const HISTORY_PATH = /(histor|verlauf|cronolog|geschiedenis|historik)/i;
 
-async function historyFilesFromZip(file: File): Promise<{ name: string; data: Uint8Array; html: boolean }[]> {
+async function historyFilesFromZip(file: File, onRead: (bytes: number) => void): Promise<{ name: string; data: Uint8Array; html: boolean }[]> {
   const found: { name: string; data: Uint8Array; html: boolean }[] = [];
   const pending: Promise<void>[] = [];
   const uz = new Unzip((f) => {
@@ -42,6 +42,7 @@ async function historyFilesFromZip(file: File): Promise<{ name: string; data: Ui
   });
   uz.register(UnzipInflate);
   const reader = file.stream().getReader();
+  let read = 0;
   for (;;) {
     const { done, value } = await reader.read();
     if (done) {
@@ -49,9 +50,52 @@ async function historyFilesFromZip(file: File): Promise<{ name: string; data: Ui
       break;
     }
     uz.push(value);
+    read += value.length;
+    onRead(read);
   }
   await Promise.all(pending);
   return found;
+}
+
+interface Progress {
+  file: string;
+  stage: string;
+  frac: number | null;
+  /** e.g. "2 of 3 files" */
+  of?: string;
+}
+
+// Progress lives outside the component: adding the first file creates the draft, which changes
+// the URL (/new → /new/<id>/import) and mounts a new ImportStep while the upload carries on in
+// the old one. Both read the same store, so the progress stays on screen.
+const store = { v: null as Progress | null, sizes: {} as Record<string, number>, subs: new Set<() => void>() };
+function setProgress(v: Progress | null) {
+  store.v = v;
+  store.subs.forEach((f) => f());
+}
+const subscribe = (f: () => void) => {
+  store.subs.add(f);
+  return () => store.subs.delete(f);
+};
+const useProgress = () => useSyncExternalStore(subscribe, () => store.v);
+
+function ProgressRow({ p }: { p: Progress }) {
+  return (
+    <div className="file working" role="status" aria-live="polite">
+      <span className="spinner" />
+      <div className="col grow" style={{ minWidth: 0 }}>
+        <span className="num ellipsis">{p.file}</span>
+        <span className="xs muted">
+          {p.stage}
+          {p.frac !== null ? ` · ${Math.floor(p.frac * 100)}%` : ''}
+          {p.of ? ` · ${p.of}` : ''}
+        </span>
+        <div className={`pbar ${p.frac === null ? 'indet' : ''}`}>
+          <div style={p.frac === null ? undefined : { width: `${Math.max(2, p.frac * 100)}%` }} />
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export function ImportStep({
@@ -71,10 +115,12 @@ export function ImportStep({
   const toast = useToast();
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
-  const [busy, setBusy] = useState<string | null>(null);
+  /** What's happening right now: file name, stage, and a fraction (null = can't measure). */
+  const busy = useProgress();
+  const setBusy = setProgress;
   const [since, setSince] = useState('');
   const [until, setUntil] = useState('');
-  const [sizes, setSizes] = useState<Record<string, number>>({});
+  const sizes = store.sizes;
 
   const add = async (files: File[]) => {
     if (!files.length) return;
@@ -85,8 +131,15 @@ export function ImportStep({
       for (const file of files) {
         let parts: { name: string; data: Blob | Uint8Array; size: number }[];
         if (/\.zip$/i.test(file.name)) {
-          setBusy(`Opening ${file.name}…`);
-          const inZip = await historyFilesFromZip(file);
+          const of = files.length > 1 ? `${files.indexOf(file) + 1} of ${files.length} files` : undefined;
+          setBusy({ file: file.name, stage: `Looking for history in the zip (${MB(file.size)})`, frac: 0, of });
+          let last = 0;
+          const inZip = await historyFilesFromZip(file, (n) => {
+            const now = performance.now();
+            if (now - last < 100) return;
+            last = now;
+            setBusy({ file: file.name, stage: `Looking for history in the zip (${MB(file.size)})`, frac: n / file.size, of });
+          });
           const json = inZip.filter((f) => !f.html);
           if (!json.length) {
             toast(
@@ -100,16 +153,18 @@ export function ImportStep({
         } else parts = [{ name: file.name, data: file, size: file.size }];
 
         for (const p of parts) {
-          setBusy(`Reading ${p.name} (${MB(p.size)})…`);
+          const of = parts.length > 1 ? `${parts.indexOf(p) + 1} of ${parts.length} history files` : files.length > 1 ? `${files.indexOf(file) + 1} of ${files.length} files` : undefined;
+          setBusy({ file: p.name, stage: `Uploading ${MB(p.size)}`, frac: 0, of });
           const qs = new URLSearchParams({ filename: p.name });
           if (since) qs.set('since', new Date(since).toISOString());
           if (until) qs.set('until', new Date(until).toISOString());
-          const r: { result: { duplicateFile: boolean; added: number }; job: Overview } = await api(
-            'POST',
+          const r = await uploadWithProgress<{ result: { duplicateFile: boolean; added: number }; job: Overview }>(
             `/api/jobs/${jobId}/imports?${qs}`,
-            p.data,
+            p.data instanceof Blob ? p.data : new Blob([p.data as BlobPart]),
+            (sent, total) => setBusy({ file: p.name, stage: `Uploading ${MB(p.size)}`, frac: sent / total, of }),
+            () => setBusy({ file: p.name, stage: 'Checking entries (ads, repeats, removed videos)', frac: null, of }),
           );
-          setSizes((s) => ({ ...s, [p.name]: p.size }));
+          store.sizes[p.name] = p.size;
           if (r.result.duplicateFile) toast(`${p.name} was already added`);
           j = r.job;
           onChanged(r.job);
@@ -144,8 +199,9 @@ export function ImportStep({
           </span>
         </div>
 
-        {imports.length > 0 && (
+        {(imports.length > 0 || busy) && (
           <div className="files">
+            {busy && <ProgressRow p={busy} />}
             {imports.map((imp) => (
               <div className="file" key={imp.id}>
                 <Icon name="file" color="#AAAAAA" />
@@ -176,17 +232,14 @@ export function ImportStep({
           onDrop={(e) => {
             e.preventDefault();
             setOver(false);
-            void add([...e.dataTransfer.files]);
+            if (!busy) void add([...e.dataTransfer.files]);
           }}
         >
           <span className="drop-icon">
             <Icon name="upload" size={48} color="#AAAAAA" />
           </span>
           {busy ? (
-            <span className="row" style={{ justifyContent: 'center' }}>
-              <span className="spinner" />
-              {busy}
-            </span>
+            <span className="small muted">Adding files… you can keep this page open while they’re checked.</span>
           ) : (
             <>
               <span style={{ fontSize: 15 }}>Drag and drop Takeout files to add them</span>

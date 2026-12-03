@@ -52,7 +52,10 @@ const SKIP_LABEL: Record<string, string> = {
   'auto:ask_youtube': '“Ask YouTube”',
   'auto:other': 'Not replayable',
   'auto:duplicate': 'Older repeat',
+  'auto:toggle_videos': 'Videos turned off',
   'auto:toggle_music': 'Music turned off',
+  'auto:toggle_searches': 'Searches turned off',
+  'auto:toggle_music_searches': 'Music searches turned off',
   'auto:toggle_posts': 'Posts turned off',
   user: 'Skipped by you',
 };

@@ -2,9 +2,18 @@
 // right away; the preview on the right is the server's re-plan.
 
 import { useEffect, useState } from 'react';
-import { patch, type Overview, type Settings } from '../api';
+import { patch, type Overview, type ReplayType, type Settings } from '../api';
 import { duration, fmt } from '../format';
 import { useToast } from '../lib';
+
+/** What to replay, in the order shown. Takeout doesn't mark Shorts, so they count as videos. */
+const TYPES: { type: ReplayType; key: keyof Settings; label: string; hint: string }[] = [
+  { type: 'videos', key: 'includeVideos', label: 'YouTube videos', hint: 'Includes Shorts and live streams (Takeout doesn’t tell them apart)' },
+  { type: 'music', key: 'includeMusic', label: 'YouTube Music', hint: 'Songs played in YouTube Music' },
+  { type: 'searches', key: 'includeSearches', label: 'YouTube searches', hint: 'Each search run again' },
+  { type: 'music_searches', key: 'includeMusicSearches', label: 'YouTube Music searches', hint: 'Searches made in YouTube Music' },
+  { type: 'posts', key: 'includePosts', label: 'Community posts', hint: '“Viewed …” entries, each post opened once' },
+];
 
 const PRESETS: { id: string; label: string; hint: string; match: Partial<Settings> }[] = [
   { id: 'cautious', label: 'Cautious', hint: '2–6 s · 200/h · 2,500/day', match: { delayMinSec: 2, delayMaxSec: 6, hourlyCap: 200, dailyCap: 2500, breakEvery: 100 } },
@@ -34,15 +43,40 @@ export function RulesForm({ job, onChanged, inDialog }: { job: Overview; onChang
       </span>
     </label>
   );
-  const check = (key: 'includeMusic' | 'includePosts', label: string, hint: string) => (
-    <label className="rd">
-      <input type="checkbox" checked={s[key]} onChange={(e) => save({ [key]: e.target.checked })} />
-      <span className="col">
-        <span>{label}</span>
-        <span className="small muted">{hint}</span>
-      </span>
-    </label>
-  );
+  const typeRow = ({ type, key, label, hint }: (typeof TYPES)[number]) => {
+    const c = job.types[type];
+    const on = s[key] as boolean;
+    const total = c.done + c.left + c.failed;
+    const has = total + c.off > 0;
+    return (
+      <label className="rd" key={type} style={has ? undefined : { opacity: 0.55 }}>
+        <input type="checkbox" checked={on} onChange={(e) => save({ [key]: e.target.checked })} />
+        <span className="col" style={{ minWidth: 0 }}>
+          <span>{label}</span>
+          <span className="small muted">{hint}</span>
+        </span>
+        <span className="cnt col small">
+          {!has ? (
+            <span className="muted">None in your files</span>
+          ) : on ? (
+            <>
+              <span className="num">{fmt(c.left)} to replay</span>
+              {(c.done > 0 || c.failed > 0) && (
+                <span className="xs muted num">
+                  {fmt(c.done)} done{c.failed ? ` · ${fmt(c.failed)} failed` : ''}
+                </span>
+              )}
+            </>
+          ) : (
+            <>
+              <span className="muted num">Off · {fmt(c.off)} waiting</span>
+              {c.done > 0 && <span className="xs muted num">{fmt(c.done)} done</span>}
+            </>
+          )}
+        </span>
+      </label>
+    );
+  };
 
   return (
     <div className={inDialog ? 'dialog-body' : 'cards'} style={inDialog ? undefined : { alignItems: 'flex-start' }}>
@@ -51,6 +85,14 @@ export function RulesForm({ job, onChanged, inDialog }: { job: Overview; onChang
           <h2 style={{ fontSize: 22, lineHeight: '28px' }}>Replay rules</h2>
           <span className="muted">Choose what gets replayed and in what order. You can change this later, even mid-run.</span>
         </div>
+        <fieldset className="box">
+          <legend>What to replay</legend>
+          <div className="types">{TYPES.map(typeRow)}</div>
+          <span className="xs muted">
+            Do some types now and the rest later: turning a type off keeps what’s already replayed, and turning it back on
+            continues where it left off.
+          </span>
+        </fieldset>
         <fieldset className="box">
           <legend>Repeat watches</legend>
           {radio('videos', 'unique', 'Unique', 'Each video once, where you last watched it')}
@@ -61,11 +103,7 @@ export function RulesForm({ job, onChanged, inDialog }: { job: Overview; onChang
           {radio('searches', 'unique', 'Unique', 'Ignores case and spacing, keeps the latest one')}
           {radio('searches', 'all', 'All')}
         </fieldset>
-        <fieldset className="box">
-          <legend>Also include</legend>
-          {check('includeMusic', 'YouTube Music', 'Songs and Music searches')}
-          {check('includePosts', 'Community posts', '“Viewed …” entries, each post opened once')}
-        </fieldset>
+
         <fieldset className="box">
           <legend>Order</legend>
           {radio('order', 'merged', 'One timeline', 'Watches and searches interleaved, oldest first')}
@@ -123,17 +161,18 @@ export function RulesForm({ job, onChanged, inDialog }: { job: Overview; onChang
 }
 
 function Preview({ job }: { job: Overview }) {
-  const p = job.plan;
-  const total = p.videos + p.music + p.posts + p.searches;
+  const t = job.types;
+  const inPlan = (k: ReplayType) => t[k].left + t[k].done + t[k].failed;
+  const total = TYPES.reduce((n, x) => n + inPlan(x.type), 0);
   const r = job.bySkipReason;
   const dups = r['auto:duplicate'] ?? 0;
-  const off = (r['auto:toggle_music'] ?? 0) + (r['auto:toggle_posts'] ?? 0);
+  const off = TYPES.reduce((n, x) => n + (job.settings[x.key] ? 0 : t[x.type].off), 0);
   const imp = (r['auto:ad'] ?? 0) + (r['auto:removed'] ?? 0) + (r['auto:other'] ?? 0) + (r['auto:ask_youtube'] ?? 0);
   const mine = r.user ?? 0;
   const s = job.settings;
   const capped = job.estimateSec > job.estimateNonstopSec + 60;
   return (
-    <aside className="dialog-side" aria-label="Plan preview" style={{ padding: '16px 18px 18px', overflow: 'hidden' }}>
+    <aside className="dialog-side sticky-side" aria-label="Plan preview" style={{ padding: '16px 18px 18px' }}>
       <div className="preview-big">
         <span className="xs muted">Items to replay</span>
         <span className="num" style={{ fontSize: 40, lineHeight: '48px', fontWeight: 500 }}>
@@ -144,17 +183,10 @@ function Preview({ job }: { job: Overview }) {
         </div>
       </div>
       <div>
-        {(
-          [
-            ['YouTube videos', p.videos],
-            ['Music', p.music],
-            ['Community posts', p.posts],
-            ['Searches', p.searches],
-          ] as const
-        ).map(([l, n], i) => (
-          <div className="li" key={l} style={i === 0 ? { borderTop: 0 } : undefined}>
-            <span>{l}</span>
-            <span className="num">{fmt(n)}</span>
+        {TYPES.map((x, i) => (
+          <div className="li" key={x.type} style={{ ...(i === 0 && { borderTop: 0 }), ...(!job.settings[x.key] && { color: 'var(--text-3)' }) }}>
+            <span>{x.label}</span>
+            <span className="num">{job.settings[x.key] ? fmt(inPlan(x.type)) : 'off'}</span>
           </div>
         ))}
       </div>

@@ -129,7 +129,14 @@ describe('planner', () => {
     expect(status(db, jobId, `video_id = '${VID(6)}'`)).toEqual([{ status: 'done', skip_reason: null }]);
     expect(status(db, jobId, `video_id = '${VID(2)}'`)).toEqual([{ status: 'skipped', skip_reason: 'user' }]);
     expect(status(db, jobId, `video_id = '${VID(3)}'`)).toEqual([{ status: 'skipped', skip_reason: 'auto:toggle_music' }]);
-    expect(status(db, jobId, "query = 'piano cover'")).toEqual([{ status: 'skipped', skip_reason: 'auto:toggle_music' }]);
+    // Music searches have their own switch: still on here.
+    expect(status(db, jobId, "query = 'piano cover'")).toEqual([{ status: 'pending', skip_reason: null }]);
+    applyPlan(db, jobId, { ...s, includeMusicSearches: false, includeSearches: false });
+    expect(status(db, jobId, "query = 'piano cover'")).toEqual([{ status: 'skipped', skip_reason: 'auto:toggle_music_searches' }]);
+    expect(
+      (db.prepare("SELECT DISTINCT skip_reason r FROM entries WHERE job_id = ? AND kind = 'search' AND source = 'youtube'").all(jobId) as { r: string }[]).map((x) => x.r),
+    ).toEqual(['auto:toggle_searches']);
+    applyPlan(db, jobId, s);
     // "all": both watches of video 1 now replay
     expect(status(db, jobId, `video_id = '${VID(1)}'`).map((r) => r.status)).toEqual(['pending', 'pending']);
     // Import skips never change
@@ -284,5 +291,16 @@ describe('settings args', () => {
   });
   it('a cap of 0 means no limit', () => {
     expect(capWaitMs(10_000, 0, '2024-01-01T11:30:00Z', 3_600_000, new Date('2024-01-01T12:00:00Z'))).toBe(0);
+  });
+});
+
+describe('settings upgrade', () => {
+  it('older jobs: Music searches follow the old Music switch', () => {
+    const db = openDb(':memory:');
+    const j = createJob(db, 'old', 'p');
+    db.prepare('UPDATE jobs SET settings_json = ? WHERE id = ?').run(JSON.stringify({ includeMusic: false }), j.id);
+    expect(mustGetJob(db, j.id).settings).toMatchObject({ includeMusic: false, includeMusicSearches: false, includeVideos: true });
+    db.prepare('UPDATE jobs SET settings_json = ? WHERE id = ?').run(JSON.stringify({ includeMusic: false, includeMusicSearches: true }), j.id);
+    expect(mustGetJob(db, j.id).settings.includeMusicSearches).toBe(true);
   });
 });

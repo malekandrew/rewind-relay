@@ -190,10 +190,20 @@ export function AccountPanel({ job, onChanged, aside }: { job: Overview; onChang
                 sub={
                   <>
                     Check it’s on in{' '}
-                    <a href="https://myactivity.google.com/activitycontrols/youtube" target="_blank" rel="noreferrer">
+                    <button
+                      type="button"
+                      className="linkish"
+                      disabled={busy}
+                      onClick={() =>
+                        run(
+                          () => post(`/api/jobs/${job.id}/browser/open`, { url: 'https://myactivity.google.com/activitycontrols/youtube' }),
+                          'Opened My Activity in the live browser',
+                        )
+                      }
+                    >
                       My Activity
-                    </a>{' '}
-                    (in the live browser, signed in as {who})
+                    </button>{' '}
+                    (opens in the live browser, signed in as {who})
                   </>
                 }
               />
@@ -206,7 +216,7 @@ export function AccountPanel({ job, onChanged, aside }: { job: Overview; onChang
         {check?.signedIn && !checking && !sameAsConfirmed && (
           <div className="ck" style={{ flexDirection: 'column', gap: 8 }}>
             {job.confirmed && <span className="small warn-text">This isn’t the account you confirmed before.</span>}
-            <button type="button" className="pill primary" disabled={busy || check.history === 'off'} onClick={confirm}>
+            <button type="button" className="pill primary wrap" disabled={busy || check.history === 'off'} onClick={confirm}>
               Use {who} for this migration
             </button>
           </div>

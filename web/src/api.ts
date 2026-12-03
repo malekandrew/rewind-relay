@@ -3,10 +3,22 @@
 export type JobStatus = 'draft' | 'ready' | 'running' | 'paused' | 'completed';
 export type EntryStatus = 'pending' | 'in_progress' | 'done' | 'skipped' | 'failed';
 
+export type ReplayType = 'videos' | 'music' | 'searches' | 'music_searches' | 'posts';
+export interface TypeCount {
+  done: number;
+  left: number;
+  failed: number;
+  /** Items this type would add if it were turned on. */
+  off: number;
+}
+
 export interface Settings {
   videos: 'unique' | 'all';
   searches: 'unique' | 'all';
+  includeVideos: boolean;
   includeMusic: boolean;
+  includeSearches: boolean;
+  includeMusicSearches: boolean;
   includePosts: boolean;
   order: 'merged' | 'separate';
   delayMinSec: number;
@@ -98,6 +110,7 @@ export interface Overview extends JobSummary {
   byKindStatus: Record<string, Record<string, number>>;
   bySkipReason: Record<string, number>;
   plan: { videos: number; music: number; posts: number; searches: number };
+  types: Record<ReplayType, TypeCount>;
   imports: ImportRow[];
   estimateNonstopSec: number;
   current: EntryView | null;
@@ -166,6 +179,31 @@ export async function api<T>(method: string, url: string, body?: unknown): Promi
   if (r.status === 401 && !url.startsWith('/api/login')) onUnauthorized();
   if (!r.ok) throw new ApiError(r.status, (data as { error?: string } | null)?.error ?? `${r.status} ${r.statusText}`);
   return data as T;
+}
+
+/** Binary upload with progress (fetch can't report upload progress). `onSent` fires once the
+ *  whole body is sent and the server is working on it. */
+export function uploadWithProgress<T>(url: string, body: Blob | Uint8Array, onProgress: (sent: number, total: number) => void, onSent: () => void): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open('POST', url);
+    x.setRequestHeader('content-type', 'application/octet-stream');
+    x.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded, e.total);
+    x.upload.onload = () => onSent();
+    x.onerror = () => reject(new Error('the connection to the server was lost'));
+    x.onload = () => {
+      let data: unknown = null;
+      try {
+        data = JSON.parse(x.responseText);
+      } catch {
+        /* not JSON */
+      }
+      if (x.status === 401) onUnauthorized();
+      if (x.status < 200 || x.status >= 300) reject(new ApiError(x.status, (data as { error?: string } | null)?.error ?? `${x.status} ${x.statusText}`));
+      else resolve(data as T);
+    };
+    x.send(body as XMLHttpRequestBodyInit);
+  });
 }
 
 export const get = <T>(url: string) => api<T>('GET', url);

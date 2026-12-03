@@ -129,7 +129,10 @@ const now = () => new Date().toISOString();
 type JobRow = Omit<Job, 'settings'> & { settings_json: string };
 const toJob = (r: JobRow): Job => {
   const { settings_json, ...rest } = r;
-  return { ...rest, settings: Settings.parse(JSON.parse(settings_json)) };
+  const raw = JSON.parse(settings_json) as Record<string, unknown>;
+  // Before Music searches had their own switch, includeMusic covered them: keep that choice.
+  if (raw.includeMusicSearches === undefined && raw.includeMusic !== undefined) raw.includeMusicSearches = raw.includeMusic;
+  return { ...rest, settings: Settings.parse(raw) };
 };
 
 export function createJob(db: Db, name: string, profile: string): Job {

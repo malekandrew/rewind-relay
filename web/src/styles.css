@@ -127,7 +127,7 @@ h2 { font-size: 18px; line-height: 24px; }
 
 /* ---- dialog (new migration) ---- */
 .dialog-page { min-height: 100vh; background: var(--bg-deep); padding: 40px 24px; display: flex; justify-content: center; align-items: flex-start; }
-.dialog { width: 100%; max-width: 960px; background: var(--surface); border-radius: 12px; box-shadow: 0 16px 48px rgba(0,0,0,.6); display: flex; flex-direction: column; overflow: hidden; }
+.dialog { width: 100%; max-width: 960px; background: var(--surface); border-radius: 12px; box-shadow: 0 16px 48px rgba(0,0,0,.6); display: flex; flex-direction: column; overflow: clip; }
 .dialog-head { display: flex; align-items: center; gap: 12px; padding: 16px 16px 8px 24px; }
 .dialog-head h1 { font-size: 22px; line-height: 28px; flex: 1; min-width: 0; }
 .dialog-body { padding: 24px; display: flex; flex-wrap: wrap; gap: 24px; }
@@ -235,3 +235,31 @@ h2 { font-size: 18px; line-height: 24px; }
 @media (max-width: 599px) { .pad { padding: 16px; } }
 /* A field in a column layout keeps its natural height. */
 .card > .fld, .dialog-main > .fld, .col > .fld { flex: none; }
+
+/* Import progress (opening a zip, uploading, checking entries). */
+.file.working { background: var(--bg-deep); }
+.pbar { position: relative; height: 4px; border-radius: 2px; background: var(--border); overflow: hidden; margin-top: 6px; }
+.pbar > div { height: 100%; background: var(--blue); transition: width .2s linear; }
+.pbar.indet > div { position: absolute; width: 35%; animation: pbar-slide 1.1s ease-in-out infinite; }
+@keyframes pbar-slide { from { left: -35%; } to { left: 100%; } }
+
+/* Rules: the "Items to replay" panel follows the page while the rules scroll (side by side only). */
+@media (min-width: 600px) {
+  .sticky-side { position: sticky; top: 88px; max-height: calc(100vh - 104px); overflow-y: auto; }
+  .dialog .sticky-side { top: 16px; max-height: calc(100vh - 32px); }
+}
+/* Rules: What to replay */
+.types { display: flex; flex-direction: column; }
+.types .rd { padding: 10px 0; align-items: center; }
+.types .rd + .rd { border-top: 1px solid var(--border); }
+.types .cnt { margin-left: auto; text-align: right; white-space: nowrap; }
+@media (max-width: 599px) {
+  .types .rd { flex-wrap: wrap; row-gap: 4px; }
+  .types .cnt { flex-basis: 100%; margin-left: 34px; text-align: left; white-space: normal; }
+}
+/* A button whose label can be long (an email): wrap inside its box instead of overflowing. */
+.pill.wrap { white-space: normal; height: auto; min-height: 36px; padding-top: 8px; padding-bottom: 8px; line-height: 20px; text-align: center; overflow-wrap: anywhere; max-width: 100%; }
+
+/* A button that reads as a link (actions inside a sentence). */
+.linkish { background: none; border: 0; padding: 0; font: inherit; color: var(--blue); text-decoration: underline; cursor: pointer; }
+.linkish:disabled { color: var(--text-3); cursor: default; }

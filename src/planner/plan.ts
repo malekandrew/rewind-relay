@@ -37,9 +37,8 @@ export function plan(entries: PlanInput[], s: Settings): PlanChange[] {
 
   // 1. Toggles.
   const toggleSkip = (e: PlanInput): string | null => {
-    if (e.kind === 'post' && !s.includePosts) return 'auto:toggle_posts';
-    if (e.source === 'music' && !s.includeMusic) return 'auto:toggle_music';
-    return null;
+    const off = typeOf(e) && !s[TYPE_SETTING[typeOf(e)!]];
+    return off ? `auto:toggle_${typeOf(e)}` : null;
   };
 
   // 2. Unique mode: among items that would replay (or already did), keep the newest per key.
@@ -89,7 +88,26 @@ export function plan(entries: PlanInput[], s: Settings): PlanChange[] {
   return changes;
 }
 
-/** Re-plan a job in one transaction. Returns how many entries changed. */
+/** The replay types the user can turn on and off (Rules → What to replay). */
+export const REPLAY_TYPES = ['videos', 'music', 'searches', 'music_searches', 'posts'] as const;
+export type ReplayType = (typeof REPLAY_TYPES)[number];
+export const TYPE_SETTING = {
+  videos: 'includeVideos',
+  music: 'includeMusic',
+  searches: 'includeSearches',
+  music_searches: 'includeMusicSearches',
+  posts: 'includePosts',
+} as const satisfies Record<ReplayType, keyof Settings>;
+
+export function typeOf(e: { kind: string; source: string }): ReplayType | null {
+  if (e.kind === 'post') return 'posts';
+  if (e.kind === 'watch') return e.source === 'music' ? 'music' : 'videos';
+  if (e.kind === 'search') return e.source === 'music' ? 'music_searches' : 'searches';
+  return null;
+}
+
+/** Re-plan a job in one transaction. Returns how many entries changed. A completed job with
+ *  something new to replay (a type turned on, a new import, a retry) becomes ready again. */
 export function applyPlan(db: Db, jobId: number, s: Settings): number {
   const rows = db
     .prepare(
@@ -101,6 +119,10 @@ export function applyPlan(db: Db, jobId: number, s: Settings): number {
   const upd = db.prepare('UPDATE entries SET status = @status, skip_reason = @skip_reason, seq = @seq WHERE id = @id');
   db.transaction(() => {
     for (const c of changes) upd.run(c);
+    db.prepare(
+      `UPDATE jobs SET status = 'ready' WHERE id = ? AND status = 'completed'
+         AND EXISTS (SELECT 1 FROM entries WHERE job_id = jobs.id AND status = 'pending')`,
+    ).run(jobId);
   })();
   return changes.length;
 }
