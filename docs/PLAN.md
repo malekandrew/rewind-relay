@@ -226,7 +226,7 @@ YouTube shows a **~10% bar**, and replaying the same way doesn't change it; play
 through they show 100% (test account, 2026-12-02). Most are in YouTube's **Music** category
 (read from the player response), but not all: an official song upload filed under "Film &
 Animation" behaved the same, and nothing else on the page tells them apart. The per-job setting
-`musicVideos` picks **quick** (default: the recipe above, short bar for songs) or **full**:
+`musicVideos` (Rules → Songs on YouTube → **Play songs in full**; confirmed by a manual test too) picks **quick** (default: the recipe above, short bar for songs) or **full**:
 Music-category videos play through right away, and any video whose bar comes out short in a spot
 check (§6.4) is retried in full.
 

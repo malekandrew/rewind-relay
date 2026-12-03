@@ -101,20 +101,29 @@ export function RulesForm({ job, onChanged, inDialog }: { job: Overview; onChang
         <fieldset className="box">
           <legend>YouTube Music items</legend>
           {radio('musicSite', 'music', 'On YouTube Music', 'About 40 s each. Recorded as YouTube Music activity, like the original, and listed in YouTube Music’s history')}
-          {radio('musicSite', 'www', 'On YouTube', 'Recorded as ordinary YouTube watches (the song settings below apply)')}
+          {radio('musicSite', 'www', 'On YouTube', 'Recorded as ordinary YouTube watches (“Songs on YouTube” below applies)')}
           <span className="xs muted">
             Each song plays for {s.musicIntroSec} s, then skips to its last seconds and plays out (YouTube Music only lists songs in
             its history after a real listen). Videos YouTube Music won’t play, like non-music videos, replay on YouTube instead.
           </span>
         </fieldset>
         <fieldset className="box">
-          <legend>Songs and music videos on YouTube</legend>
-          {radio('musicVideos', 'quick', 'Quick', 'About 13 s each. The watch is recorded, but YouTube shows a short red bar for most songs')}
-          {radio('musicVideos', 'full', 'Play in full', 'A full red bar, but each song takes its own length (often 3–4 min)')}
+          <legend>Songs on YouTube</legend>
+          <label className="rd">
+            <input type="checkbox" checked={s.musicVideos === 'full'} onChange={(e) => save({ musicVideos: e.target.checked ? 'full' : 'quick' })} />
+            <span className="col">
+              <span>Play songs in full (mark them fully watched)</span>
+              <span className="small muted">
+                {s.musicVideos === 'full'
+                  ? 'Each song plays to the end and gets a full red bar. Takes each song’s own length (usually 3–4 min).'
+                  : 'Off: songs are recorded in your history, but YouTube marks them only ~10% watched (a short red bar). About 13 s each.'}
+              </span>
+            </span>
+          </label>
           <span className="xs muted">
-            YouTube doesn’t save a position for songs, so their bar only fills when they really play to the end. With Play in
-            full, videos in YouTube’s Music category play through right away, and any other video whose bar comes out short in
-            the history check is replayed in full.
+            YouTube saves no position for songs, so skipping to the end doesn’t fill their bar; only playing them through does.
+            Songs in YouTube’s Music category play through right away; any other video whose bar comes out short in the history
+            check is replayed in full. Doesn’t apply to items replayed on YouTube Music, which shows no bars.
           </span>
         </fieldset>
         <fieldset className="box">
