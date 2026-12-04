@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { post, type EntriesPage, type EntryStatus, type EntryView, type Overview } from '../api';
 import { Shell, Spinner } from '../components/Shell';
-import { day, entrySub, entryTitle, evidenceText, fmt, STATUS_DOT, STATUS_LABEL, thumbUrl } from '../format';
+import { day, entrySub, entryTitle, entryUrl, evidenceText, fmt, STATUS_DOT, STATUS_LABEL, thumbUrl } from '../format';
 import { Icon } from '../icons';
 import { navigate, useAction, useJob, useLive, useLocation } from '../lib';
 
@@ -13,7 +13,11 @@ const TABS = [
   { id: 'searches', label: 'Searches', q: { kind: 'search' } },
   { id: 'music', label: 'Music', q: { kind: 'watch', source: 'music' } },
   { id: 'posts', label: 'Posts', q: { kind: 'post' } },
+  { id: 'subscriptions', label: 'Subscriptions', q: { kind: 'subscribe' } },
+  { id: 'library', label: 'Library', q: { kind: 'library_add' } },
 ] as const;
+/** Tabs that only show when the migration has that kind. */
+const OPTIONAL_TAB: Record<string, string> = { posts: 'post', subscriptions: 'subscribe', library: 'library_add' };
 const CHIPS: (EntryStatus | 'all')[] = ['all', 'done', 'skipped', 'failed', 'pending'];
 
 export function Entries({ id }: { id: number }) {
@@ -49,7 +53,7 @@ export function Entries({ id }: { id: number }) {
   const total = data?.total ?? 0;
   const from = total ? page * limit + 1 : 0;
   const to = Math.min(total, (page + 1) * limit);
-  const hasPosts = (j?.byKindStatus.post && Object.values(j.byKindStatus.post).some(Boolean)) ?? false;
+  const has = (kind: string) => (j?.byKindStatus[kind] && Object.values(j.byKindStatus[kind]).some(Boolean)) ?? false;
 
   return (
     <Shell job={j} flush>
@@ -57,7 +61,7 @@ export function Entries({ id }: { id: number }) {
         Migration entries
       </h1>
       <div className="tabs" role="tablist">
-        {TABS.filter((t) => t.id !== 'posts' || hasPosts).map((t) => (
+        {TABS.filter((t) => !OPTIONAL_TAB[t.id] || has(OPTIONAL_TAB[t.id]!) || t.id === tab.id).map((t) => (
           <button key={t.id} type="button" role="tab" aria-selected={t.id === tab.id} className={`tab ${t.id === tab.id ? 'on' : ''}`} onClick={() => set({ tab: t.id === 'all' ? null : t.id })}>
             {t.label}
           </button>
@@ -131,13 +135,7 @@ function Row({ e, busy, act, j }: { e: EntryView; busy: boolean; act: (a: 'skip'
   const canSkip = e.status === 'pending' || e.status === 'failed';
   const canUnskip = e.status === 'skipped' && e.skip_reason === 'user';
   const ev = evidenceText(e);
-  const url = e.video_id
-    ? `https://www.youtube.com/watch?v=${e.video_id}`
-    : e.kind === 'search'
-      ? `https://www.youtube.com/results?search_query=${encodeURIComponent(e.query ?? '')}`
-      : e.post_id
-        ? `https://www.youtube.com/post/${e.post_id}`
-        : null;
+  const url = entryUrl(e);
   return (
     <div className="tr">
       <div className="item">
@@ -152,7 +150,10 @@ function Row({ e, busy, act, j }: { e: EntryView; busy: boolean; act: (a: 'skip'
           </div>
         ) : (
           <span className="thumb" style={{ width: 96, height: 54, background: '#1F1F1F' }}>
-            <Icon name={e.kind === 'search' ? 'search' : e.kind === 'post' ? 'post' : 'file'} color="#AAAAAA" />
+            <Icon
+              name={e.kind === 'search' ? 'search' : e.kind === 'post' ? 'post' : e.kind === 'subscribe' ? 'subscriptions' : e.kind === 'library_add' ? 'bookmark' : 'file'}
+              color="#AAAAAA"
+            />
           </span>
         )}
         <div className="col">
@@ -177,7 +178,9 @@ function Row({ e, busy, act, j }: { e: EntryView; busy: boolean; act: (a: 'skip'
         {STATUS_LABEL[e.status]}
         {e.attempts > 1 && <span className="xs muted">· {e.attempts} tries</span>}
       </span>
-      <span className="muted c-date">{day(e.source_time)}</span>
+      <span className="muted c-date" title={e.time_basis === 'inferred' ? 'No date in Takeout: placed by your history' : undefined}>
+        {e.time_basis === 'inferred' ? `≈ ${day(e.source_time)}` : day(e.source_time)}
+      </span>
       <span className="small muted c-ev" style={{ overflowWrap: 'anywhere' }} title={ev}>
         {ev.length > 90 ? ev.slice(0, 90) + '…' : ev}
       </span>

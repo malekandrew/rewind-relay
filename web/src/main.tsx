@@ -14,16 +14,17 @@ import { Dashboard } from './pages/Dashboard';
 import { Entries } from './pages/Entries';
 import { checkSession, Home, Login, System } from './pages/Home';
 import { BrowserPage, LogPage, RulesPage } from './pages/JobPages';
-import { NewMigration } from './pages/NewMigration';
+import { NewMigration, type Step } from './pages/NewMigration';
 
 function Routes() {
   const { path } = useLocation();
   let m: RegExpMatchArray | null;
   if (path === '/') return <Home />;
   if (path === '/system') return <System />;
-  if (path === '/new') return <NewMigration id={null} step="import" />;
-  if ((m = path.match(/^\/new\/(\d+)\/(import|rules|account)$/)))
-    return <NewMigration key={m[1]} id={Number(m[1])} step={m[2] as 'import' | 'rules' | 'account'} />;
+  if (path === '/new') return <NewMigration id={null} step={null} />;
+  if ((m = path.match(/^\/new\/(export|import)$/))) return <NewMigration id={null} step={m[1] as Step} />;
+  if ((m = path.match(/^\/new\/(\d+)\/(export|import|rules|account)$/)))
+    return <NewMigration key={m[1]} id={Number(m[1])} step={m[2] as Step} />;
   if ((m = path.match(/^\/m\/(\d+)(?:\/(entries|rules|browser|log))?$/))) {
     const id = Number(m[1]);
     switch (m[2]) {

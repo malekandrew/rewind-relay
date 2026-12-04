@@ -13,6 +13,14 @@ export const Settings = z.object({
   includeSearches: z.boolean().default(true),
   includeMusicSearches: z.boolean().default(true),
   includePosts: z.boolean().default(false),
+  /** Subscribe to the channels in subscriptions.csv (PLAN §12). */
+  includeSubscriptions: z.boolean().default(true),
+  /** "Save to library" for the songs in music library songs.csv. */
+  includeLibrary: z.boolean().default(true),
+  /** Subscribe right after the replayed watch of the channel's Nth video. */
+  subscribeAfterWatches: z.number().int().min(1).default(1),
+  /** Put every subscription and library save at the start instead of placing them. */
+  actionsAtStart: z.boolean().default(false),
   order: z.enum(['merged', 'separate']).default('merged'),
 
   // Pacing. Defaults = the "fast" preset. Caps and breakEvery: 0 = no limit.
@@ -25,6 +33,12 @@ export const Settings = z.object({
   breakEvery: z.number().int().min(0).default(200),
   breakMinSec: z.number().min(0).default(180),
   breakMaxSec: z.number().min(0).default(480),
+  /** Extra pause after a subscription or a library save. */
+  actionDelaySec: z.number().min(0).default(0),
+  /** Subscriptions per rolling hour; 0 = no limit. */
+  subscribesPerHour: z.number().int().min(0).default(0),
+  /** Library saves per rolling hour; 0 = no limit. */
+  librarySavesPerHour: z.number().int().min(0).default(0),
 
   // Watch recipe (PLAN §6.2)
   introSec: z.number().min(0).default(4),
@@ -71,7 +85,45 @@ export const PACING_PRESETS = {
 export type PacingPreset = keyof typeof PACING_PRESETS;
 
 /** Settings that change which items are replayed (changing them re-plans). */
-export const PLAN_KEYS = ['videos', 'searches', 'includeVideos', 'includeMusic', 'includeSearches', 'includeMusicSearches', 'includePosts', 'order'] as const;
+export const PLAN_KEYS = [
+  'videos',
+  'searches',
+  'includeVideos',
+  'includeMusic',
+  'includeSearches',
+  'includeMusicSearches',
+  'includePosts',
+  'includeSubscriptions',
+  'includeLibrary',
+  'subscribeAfterWatches',
+  'actionsAtStart',
+  'musicSite',
+  'order',
+] as const;
+
+/** The Takeout data a rule needs (PLAN §12.5). `watch` / `search` = history of that kind;
+ *  `watch:music` / `search:music` = YouTube Music items in it. Each listed requirement must be
+ *  met; a nested list means "any of these". A rule whose data isn't there is shown dimmed and
+ *  has no effect: the planner has nothing of that kind to replay or place by. */
+export type Requirement = 'watch' | 'watch:music' | 'search' | 'search:music' | 'post' | 'subscriptions' | 'music_library';
+export const RULE_REQUIRES: Partial<Record<keyof Settings, (Requirement | Requirement[])[]>> = {
+  videos: ['watch'],
+  includeVideos: ['watch'],
+  includeMusic: ['watch:music'],
+  musicSite: ['watch:music'],
+  musicVideos: ['watch'],
+  searches: ['search'],
+  includeSearches: ['search'],
+  includeMusicSearches: ['search:music'],
+  includePosts: ['post'],
+  includeSubscriptions: ['subscriptions'],
+  includeLibrary: ['music_library'],
+  subscribeAfterWatches: ['subscriptions', 'watch'],
+  actionsAtStart: [['subscriptions', 'music_library']],
+  actionDelaySec: [['subscriptions', 'music_library']],
+  subscribesPerHour: ['subscriptions'],
+  librarySavesPerHour: ['music_library'],
+};
 
 /** Parse `key=value` pairs from the command line into a settings patch. */
 export function parseSettingArgs(args: string[]): Partial<Settings> {
@@ -96,4 +148,14 @@ export function parseSettingArgs(args: string[]): Partial<Settings> {
     patch[key] = v;
   }
   return patch as Partial<Settings>;
+}
+
+/** Rules whose data is missing, given what the migration's files hold. */
+export function unavailableRules(have: ReadonlySet<Requirement>): Partial<Record<keyof Settings, Requirement[]>> {
+  const out: Partial<Record<keyof Settings, Requirement[]>> = {};
+  for (const [key, reqs] of Object.entries(RULE_REQUIRES) as [keyof Settings, (Requirement | Requirement[])[]][]) {
+    const missing = reqs.filter((r) => (Array.isArray(r) ? !r.some((x) => have.has(x)) : !have.has(r))).flat();
+    if (missing.length) out[key] = missing;
+  }
+  return out;
 }

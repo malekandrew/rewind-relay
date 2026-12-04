@@ -1,5 +1,6 @@
-// Step 1 · Import (S-Import): name, Takeout files, "What we found".
-// A Takeout .zip is opened in the browser and only the history files are uploaded.
+// Step 2 · Import (S-Import, PLAN §12.5): name, Takeout files, "What we found" and the checklist of
+// supported files. A Takeout .zip is opened in the browser and only the files Rewind Relay reads
+// are uploaded (history JSON, and the subscriptions / music library CSVs, recognised by content).
 
 import { Unzip, UnzipInflate } from 'fflate';
 import { useRef, useState, useSyncExternalStore } from 'react';
@@ -7,6 +8,8 @@ import { ApiError, del, uploadWithProgress, type ImportRow, type Overview } from
 import { fmt, monthYear } from '../format';
 import { Icon } from '../icons';
 import { useToast } from '../lib';
+import { csvKindOf, FILES, filesPresent } from '../takeout';
+import { ExportGuide } from './ExportStep';
 
 const MB = (n: number) => `${(n / 1048576).toFixed(1)} MB`;
 /** History files inside a Takeout zip (folder and file names vary by language). */
@@ -19,7 +22,9 @@ async function historyFilesFromZip(file: File, onRead: (bytes: number) => void):
     const base = f.name.split('/').pop() ?? f.name;
     const isJson = /\.json$/i.test(base);
     const isHtml = /\.html?$/i.test(base);
-    if (!(isJson || isHtml) || !HISTORY_PATH.test(f.name)) return;
+    // CSVs are small; which ones we read is decided by their header row once unpacked.
+    const isCsv = /\.csv$/i.test(base);
+    if (!isCsv && (!(isJson || isHtml) || !HISTORY_PATH.test(f.name))) return;
     pending.push(
       new Promise((resolve, reject) => {
         const chunks: Uint8Array[] = [];
@@ -33,7 +38,10 @@ async function historyFilesFromZip(file: File, onRead: (bytes: number) => void):
             data.set(c, o);
             o += c.length;
           }
-          found.push({ name: base, data, html: isHtml });
+          if (isCsv) {
+            const first = new TextDecoder().decode(data.subarray(0, 400)).split(/\r?\n/)[0] ?? '';
+            if (csvKindOf(first)) found.push({ name: base, data, html: false });
+          } else found.push({ name: base, data, html: isHtml });
           resolve();
         };
         f.start();
@@ -132,20 +140,20 @@ export function ImportStep({
         let parts: { name: string; data: Blob | Uint8Array; size: number }[];
         if (/\.zip$/i.test(file.name)) {
           const of = files.length > 1 ? `${files.indexOf(file) + 1} of ${files.length} files` : undefined;
-          setBusy({ file: file.name, stage: `Looking for history in the zip (${MB(file.size)})`, frac: 0, of });
+          setBusy({ file: file.name, stage: `Looking for your files in the zip (${MB(file.size)})`, frac: 0, of });
           let last = 0;
           const inZip = await historyFilesFromZip(file, (n) => {
             const now = performance.now();
             if (now - last < 100) return;
             last = now;
-            setBusy({ file: file.name, stage: `Looking for history in the zip (${MB(file.size)})`, frac: n / file.size, of });
+            setBusy({ file: file.name, stage: `Looking for your files in the zip (${MB(file.size)})`, frac: n / file.size, of });
           });
           const json = inZip.filter((f) => !f.html);
           if (!json.length) {
             toast(
               inZip.length
                 ? 'This Takeout has the history as HTML. Export again with the history format set to JSON.'
-                : `No watch or search history found in ${file.name}.`,
+                : `No watch history, search history, subscriptions or music library found in ${file.name}.`,
             );
             continue;
           }
@@ -153,7 +161,7 @@ export function ImportStep({
         } else parts = [{ name: file.name, data: file, size: file.size }];
 
         for (const p of parts) {
-          const of = parts.length > 1 ? `${parts.indexOf(p) + 1} of ${parts.length} history files` : files.length > 1 ? `${files.indexOf(file) + 1} of ${files.length} files` : undefined;
+          const of = parts.length > 1 ? `${parts.indexOf(p) + 1} of ${parts.length} files` : files.length > 1 ? `${files.indexOf(file) + 1} of ${files.length} files` : undefined;
           setBusy({ file: p.name, stage: `Uploading ${MB(p.size)}`, frac: 0, of });
           const qs = new URLSearchParams({ filename: p.name });
           if (since) qs.set('since', new Date(since).toISOString());
@@ -162,7 +170,13 @@ export function ImportStep({
             `/api/jobs/${jobId}/imports?${qs}`,
             p.data instanceof Blob ? p.data : new Blob([p.data as BlobPart]),
             (sent, total) => setBusy({ file: p.name, stage: `Uploading ${MB(p.size)}`, frac: sent / total, of }),
-            () => setBusy({ file: p.name, stage: 'Checking entries (ads, repeats, removed videos)', frac: null, of }),
+            () =>
+              setBusy({
+                file: p.name,
+                stage: /\.csv$/i.test(p.name) ? 'Placing them on your history timeline' : 'Checking entries (ads, repeats, removed videos)',
+                frac: null,
+                of,
+              }),
           );
           store.sizes[p.name] = p.size;
           if (r.result.duplicateFile) toast(`${p.name} was already added`);
@@ -187,10 +201,21 @@ export function ImportStep({
   };
 
   const imports = job?.imports ?? [];
+  const [guide, setGuide] = useState(false);
   return (
     <div className="dialog-body">
       <div className="dialog-main">
-        <h2 style={{ fontSize: 22, lineHeight: '28px' }}>Takeout files</h2>
+        <div className="row" style={{ justifyContent: 'space-between' }}>
+          <h2 style={{ fontSize: 22, lineHeight: '28px' }}>Takeout files</h2>
+          <button type="button" className="linkish small" aria-expanded={guide} onClick={() => setGuide(!guide)}>
+            {guide ? 'Hide the guide' : 'How do I get these?'}
+          </button>
+        </div>
+        {guide && (
+          <div className="note-box" style={{ color: 'inherit', padding: '16px 18px' }}>
+            <ExportGuide compact />
+          </div>
+        )}
         <div className="fld" style={{ flex: 'none' }}>
           <label htmlFor="mname">Migration name (required)</label>
           <input id="mname" type="text" maxLength={100} placeholder="Old account → New account" value={name} onChange={(e) => setName(e.target.value)} />
@@ -209,7 +234,7 @@ export function ImportStep({
                   <span className="num ellipsis">{imp.filename}</span>
                   <span className="xs muted">
                     {sizes[imp.filename] ? `${MB(sizes[imp.filename]!)} · ` : ''}
-                    {fmt(Number(imp.counts.kept ?? 0))} entries
+                    {fmt(Number(imp.counts.kept ?? 0))} {imp.kind === 'subscriptions' ? 'channels' : imp.kind === 'music_library' ? 'songs' : 'entries'}
                     {imp.counts.first ? ` · ${monthYear(String(imp.counts.first))} → ${monthYear(String(imp.counts.last))}` : ''}
                     {Number(imp.counts.invalid) ? ` · ${fmt(Number(imp.counts.invalid))} unreadable` : ''}
                   </span>
@@ -243,14 +268,14 @@ export function ImportStep({
           ) : (
             <>
               <span style={{ fontSize: 15 }}>Drag and drop Takeout files to add them</span>
-              <span className="small muted">watch-history.json, search-history.json, or the whole Takeout .zip</span>
+              <span className="small muted">The whole Takeout .zip, or watch-history.json, search-history.json, subscriptions.csv, music library songs.csv</span>
             </>
           )}
           <input
             ref={input}
             type="file"
             multiple
-            accept=".json,.zip,application/json,application/zip"
+            accept=".json,.csv,.zip,application/json,text/csv,application/zip"
             hidden
             onChange={(e) => {
               void add([...(e.target.files ?? [])]);
@@ -286,8 +311,9 @@ export function ImportStep({
 }
 
 function Found({ imports }: { imports: ImportRow[] }) {
-  const sum = (kind: string, k: string) =>
-    imports.filter((i) => i.kind === kind || (kind === 'watch' && i.kind === 'mixed')).reduce((n, i) => n + Number(i.counts[k] ?? 0), 0);
+  const sum = (kinds: string[], k: string) => imports.filter((i) => kinds.includes(i.kind)).reduce((n, i) => n + Number(i.counts[k] ?? 0), 0);
+  const W = ['watch', 'mixed'];
+  const S = ['search', 'mixed'];
   const Line = ({ label, n, dim }: { label: string; n: number; dim?: boolean }) =>
     n ? (
       <div className="li plain" style={dim ? { color: '#AAAAAA' } : undefined}>
@@ -295,39 +321,59 @@ function Found({ imports }: { imports: ImportRow[] }) {
         <span className="num">{fmt(n)}</span>
       </div>
     ) : null;
-  const hasW = imports.some((i) => i.kind !== 'search');
-  const hasS = imports.some((i) => i.kind === 'search');
+  const have = filesPresent(imports);
+  const Head = ({ label, n }: { label: string; n: number }) => (
+    <div className="li plain" style={{ borderTop: 0, fontWeight: 500 }}>
+      <span>{label}</span>
+      <span className="num">{fmt(n)}</span>
+    </div>
+  );
   return (
     <aside className="dialog-side" aria-label="What we found">
       <h2 style={{ fontSize: 16 }}>What we found</h2>
-      {!imports.length && <span className="small muted">Add your history files to see what’s in them.</span>}
-      {hasW && (
+      {!imports.length && <span className="small muted">Add your Takeout files to see what’s in them.</span>}
+      {have.has('watch') && (
         <div>
-          <div className="li plain" style={{ borderTop: 0, fontWeight: 500 }}>
-            <span>Watch history</span>
-            <span className="num">{fmt(sum('watch', 'kept'))}</span>
-          </div>
-          <Line label="YouTube videos" n={sum('watch', 'watch')} />
-          <Line label="YouTube Music" n={sum('watch', 'watch:music')} />
-          <Line label="Community posts" n={sum('watch', 'post')} />
-          <Line label="Removed / private · skipped" n={sum('watch', 'auto:removed')} dim />
-          <Line label="Ads · skipped" n={sum('watch', 'auto:ad')} dim />
-          <Line label="Other · skipped" n={sum('watch', 'auto:other')} dim />
+          <Head label="Watch history" n={sum(W, 'kept')} />
+          <Line label="YouTube videos" n={sum(W, 'watch')} />
+          <Line label="YouTube Music" n={sum(W, 'watch:music')} />
+          <Line label="Community posts" n={sum(W, 'post')} />
+          <Line label="Removed / private · skipped" n={sum(W, 'auto:removed')} dim />
+          <Line label="Ads · skipped" n={sum(W, 'auto:ad')} dim />
+          <Line label="Other · skipped" n={sum(W, 'auto:other')} dim />
         </div>
       )}
-      {hasS && (
+      {have.has('search') && (
         <div>
-          <div className="li plain" style={{ borderTop: 0, fontWeight: 500 }}>
-            <span>Search history</span>
-            <span className="num">{fmt(sum('search', 'kept'))}</span>
-          </div>
-          <Line label="YouTube searches" n={sum('search', 'search')} />
-          <Line label="Music searches" n={sum('search', 'search:music')} />
-          <Line label="Ads · skipped" n={sum('search', 'auto:ad')} dim />
-          <Line label="“Ask YouTube” · ignored" n={sum('search', 'auto:ask_youtube')} dim />
-          <Line label="Other · skipped" n={sum('search', 'auto:other')} dim />
+          <Head label="Search history" n={sum(S, 'kept')} />
+          <Line label="YouTube searches" n={sum(S, 'search')} />
+          <Line label="Music searches" n={sum(S, 'search:music')} />
+          <Line label="Ads · skipped" n={sum(S, 'auto:ad')} dim />
+          <Line label="“Ask YouTube” · ignored" n={sum(S, 'auto:ask_youtube')} dim />
+          <Line label="Other · skipped" n={sum(S, 'auto:other')} dim />
         </div>
       )}
+      {have.has('subscriptions') && <Head label="Channel subscriptions" n={sum(['subscriptions'], 'kept')} />}
+      {have.has('music_library') && <Head label="YouTube Music library songs" n={sum(['music_library'], 'kept')} />}
+
+      <div className="col" style={{ gap: 4 }}>
+        <span className="xs muted">Files</span>
+        <div className="checklist">
+          {FILES.map((f) => {
+            const ok = have.has(f.key);
+            return (
+              <div className="ck-row small" key={f.key}>
+                <Icon name={ok ? 'check' : 'file'} size={18} color={ok ? '#2BA640' : '#717171'} />
+                <span className={`num ellipsis grow ${ok ? '' : 'muted'}`}>{f.file}</span>
+                <span className="xs muted" style={{ whiteSpace: 'nowrap' }}>
+                  {ok ? 'uploaded' : f.required ? 'not uploaded' : 'not uploaded (optional)'}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+        <span className="xs muted">Watch history or search history is needed to continue. The rest can be added later from Rules.</span>
+      </div>
     </aside>
   );
 }

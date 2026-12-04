@@ -57,15 +57,47 @@ const SKIP_LABEL: Record<string, string> = {
   'auto:toggle_searches': 'Searches turned off',
   'auto:toggle_music_searches': 'Music searches turned off',
   'auto:toggle_posts': 'Posts turned off',
+  'auto:toggle_subscriptions': 'Subscriptions turned off',
+  'auto:toggle_library': 'Library saves turned off',
   user: 'Skipped by you',
 };
 export const skipLabel = (r: string | null) => (r ? (SKIP_LABEL[r] ?? r.replace(/^auto:/, '')) : '');
 
 export const entryTitle = (e: EntryView) =>
-  e.kind === 'search' ? `Search: “${e.query}”` : e.kind === 'post' ? (e.title ?? `Post ${e.post_id}`) : (e.title ?? e.video_id ?? 'Video');
+  e.kind === 'search'
+    ? `Search: “${e.query}”`
+    : e.kind === 'post'
+      ? (e.title ?? `Post ${e.post_id}`)
+      : e.kind === 'subscribe'
+        ? `Subscribe: ${e.title ?? e.channel_id}`
+        : e.kind === 'library_add'
+          ? `Save to library: ${e.title ?? e.video_id}`
+          : (e.title ?? e.video_id ?? 'Video');
 
 export const entrySub = (e: EntryView) =>
-  e.kind === 'search' ? (e.source === 'music' ? 'YouTube Music search' : 'YouTube search') : [e.channel, e.source === 'music' ? 'Music' : null].filter(Boolean).join(' · ');
+  e.kind === 'search'
+    ? e.source === 'music'
+      ? 'YouTube Music search'
+      : 'YouTube search'
+    : e.kind === 'subscribe'
+      ? 'Channel subscription'
+      : e.kind === 'library_add'
+        ? [e.channel, e.host_id ? 'YouTube Music library · right after the song plays' : 'YouTube Music library'].filter(Boolean).join(' · ')
+        : [e.channel, e.source === 'music' ? 'Music' : null].filter(Boolean).join(' · ');
+
+/** Where an item's link goes. */
+export const entryUrl = (e: EntryView): string | null =>
+  e.kind === 'subscribe' && e.channel_id
+    ? `https://www.youtube.com/channel/${e.channel_id}`
+    : e.kind === 'library_add' && e.video_id
+      ? `https://music.youtube.com/watch?v=${e.video_id}`
+      : e.video_id
+        ? `https://www.youtube.com/watch?v=${e.video_id}`
+        : e.kind === 'search'
+          ? `https://www.youtube.com/results?search_query=${encodeURIComponent(e.query ?? '')}`
+          : e.post_id
+            ? `https://www.youtube.com/post/${e.post_id}`
+            : null;
 
 /** What proved it (or why not), in a few words. */
 export function evidenceText(e: EntryView): string {
@@ -77,6 +109,12 @@ export function evidenceText(e: EntryView): string {
   if (e.kind === 'watch')
     return ev?.watchtime?.some((h) => h.ok && h.params?.final === '1') ? 'Full watch confirmed by YouTube' : 'Confirmed by YouTube';
   if (e.kind === 'search') return ev?.results !== undefined ? `Results page loaded (${ev.results} results)` : 'Results page loaded';
+  const ex = e.evidence as { already?: boolean; piggyback?: number; played?: boolean } | null;
+  if (e.kind === 'subscribe') return ex?.already ? 'Already subscribed' : 'Subscribed (confirmed after a reload)';
+  if (e.kind === 'library_add')
+    return ex?.already
+      ? 'Already in the library'
+      : `Saved to library${ex?.piggyback ? ' right after the song played' : ex?.played === false ? ' without playing it' : ''}`;
   return 'Opened';
 }
 

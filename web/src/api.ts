@@ -3,7 +3,9 @@
 export type JobStatus = 'draft' | 'ready' | 'running' | 'paused' | 'completed';
 export type EntryStatus = 'pending' | 'in_progress' | 'done' | 'skipped' | 'failed';
 
-export type ReplayType = 'videos' | 'music' | 'searches' | 'music_searches' | 'posts';
+export type ReplayType = 'videos' | 'music' | 'searches' | 'music_searches' | 'posts' | 'subscriptions' | 'library';
+/** Data a rule needs (src/settings.ts RULE_REQUIRES). */
+export type Requirement = 'watch' | 'watch:music' | 'search' | 'search:music' | 'post' | 'subscriptions' | 'music_library';
 export interface TypeCount {
   done: number;
   left: number;
@@ -20,6 +22,13 @@ export interface Settings {
   includeSearches: boolean;
   includeMusicSearches: boolean;
   includePosts: boolean;
+  includeSubscriptions: boolean;
+  includeLibrary: boolean;
+  subscribeAfterWatches: number;
+  actionsAtStart: boolean;
+  actionDelaySec: number;
+  subscribesPerHour: number;
+  librarySavesPerHour: number;
   order: 'merged' | 'separate';
   delayMinSec: number;
   delayMaxSec: number;
@@ -80,8 +89,12 @@ export interface JobSummary {
 export interface EntryView {
   id: number;
   seq: number | null;
-  kind: 'watch' | 'search' | 'post' | 'other';
+  kind: 'watch' | 'search' | 'post' | 'other' | 'subscribe' | 'library_add';
   source: 'youtube' | 'music';
+  channel_id: string | null;
+  time_basis: 'exact' | 'inferred';
+  /** A library save that runs inside this watch. */
+  host_id: number | null;
   source_time: string;
   video_id: string | null;
   query: string | null;
@@ -116,7 +129,11 @@ export interface Overview extends JobSummary {
   settings: Settings;
   byKindStatus: Record<string, Record<string, number>>;
   bySkipReason: Record<string, number>;
-  plan: { videos: number; music: number; posts: number; searches: number };
+  plan: { videos: number; music: number; posts: number; searches: number; subscriptions: number; library: number; libraryRides: number };
+  /** What the migration's files hold. */
+  data: Requirement[];
+  /** Rules whose data isn't there, with what's missing. */
+  unavailable: Partial<Record<keyof Settings, Requirement[]>>;
   types: Record<ReplayType, TypeCount>;
   imports: ImportRow[];
   estimateNonstopSec: number;

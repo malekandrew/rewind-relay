@@ -16,7 +16,10 @@ your watch history or search history**. It also has no way to import them.
 
 Rewind Relay **doesn't migrate your history. It replays it.** It reads your
 [Google Takeout](https://takeout.google.com) export and, signed in as the new account, plays
-each video and runs each search again, oldest first.
+each video and runs each search again, oldest first. If your export includes them, it also
+subscribes to your channels and saves your YouTube Music library songs, each placed in the
+timeline where it fits (right after your first watch of the channel, or the song's first play),
+since Takeout gives no dates for those.
 
 - **Dates are not kept.** Every replayed item shows the date and time it was replayed, not when
   you originally watched it. YouTube offers no way to backdate history. The *order* is kept.
@@ -31,8 +34,9 @@ tool can't recreate it.
 
 ## How it works
 
-1. Export history from the old account with Google Takeout (*YouTube and YouTube Music →
-   history*, format **JSON**).
+1. Export from the old account with Google Takeout (*YouTube and YouTube Music → history*,
+   format **JSON**; optionally *subscriptions* and *music (library and uploads)*). The dashboard's
+   first step walks you through it.
 2. Rewind Relay runs in Docker with real Google Chrome on a virtual screen. You sign in to the
    new account once, by hand, through noVNC in your own browser. The tool never sees your
    password.
@@ -53,15 +57,18 @@ docker compose up -d --build
 Open `http://<host>:8080` from a computer or phone on the same network and sign in with
 `RR_PASSWORD`. Then **New migration**:
 
-1. **Import.** Add your Takeout `.zip` (or `watch-history.json` / `search-history.json`). Zips
-   are opened in your browser and only the history files are uploaded. Optionally limit the
-   date range.
-2. **Rules.** Choose what to replay (videos, Music, searches, posts) and how fast. Presets range
-   from cautious to unlimited, and every value can be changed, even mid-run.
-3. **Account.** Sign in to the **new** account in the server's own Chrome, shown live in the
+1. **Export.** How to get the files from Google Takeout, and which options to pick.
+2. **Import.** Add your Takeout `.zip` (or `watch-history.json`, `search-history.json`,
+   `subscriptions.csv`, `music library songs.csv`). Zips are opened in your browser and only
+   those files are uploaded; each file is recognised by its content. Optionally limit the date
+   range.
+3. **Rules.** Choose what to replay (videos, Music, searches, posts, subscriptions, library
+   songs) and how fast. Rules whose file you didn't add are greyed out, with a link to add it.
+   Presets range from cautious to unlimited, and every value can be changed, even mid-run.
+4. **Account.** Sign in to the **new** account in the server's own Chrome, shown live in the
    page. The checks confirm you're signed in, which channel it is, and that watch history is on.
    Press **Use … for this migration**.
-4. **Start.** The dashboard shows the video being replayed, progress, an estimate, and every
+5. **Start.** The dashboard shows the video being replayed, progress, an estimate, and every
    item's result. Pause and resume any time; a restart picks up where it left off.
 
 | Migrations | Rules & pacing | Entries | On a phone |

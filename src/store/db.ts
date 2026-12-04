@@ -36,7 +36,13 @@ export interface Entry {
   post_id: string | null;
   title: string | null;
   channel: string | null;
+  /** Watches: the video's channel (UC…). Subscriptions: the channel to subscribe to. */
+  channel_id: string | null;
   dedupe_key: string | null;
+  /** 'inferred': no date in the export; the planner sets source_time from its placement. */
+  time_basis: 'exact' | 'inferred';
+  /** A library save that runs inside this watch item (piggyback, PLAN §12.3). */
+  host_id: number | null;
   import_skip: string | null;
   seq: number | null;
   status: EntryStatus;
@@ -109,6 +115,11 @@ const MIGRATIONS: string[] = [
   `ALTER TABLE jobs ADD COLUMN history_checked_at TEXT;`,
   // M3: server-wide settings (notifications), one JSON value per key.
   `CREATE TABLE app_settings (key TEXT PRIMARY KEY, value_json TEXT NOT NULL);`,
+  // M5: subscriptions and YouTube Music library (PLAN §12.2).
+  `ALTER TABLE entries ADD COLUMN channel_id TEXT;
+   ALTER TABLE entries ADD COLUMN time_basis TEXT NOT NULL DEFAULT 'exact';
+   ALTER TABLE entries ADD COLUMN host_id INTEGER;
+   CREATE INDEX entries_host ON entries (job_id, host_id);`,
 ];
 
 export function openDb(path: string): Db {
@@ -232,10 +243,14 @@ export function importItems(
         .run(jobId, file.kind, file.filename, file.sha256, now(), JSON.stringify(counts)).lastInsertRowid,
     );
     const ins = db.prepare(`INSERT OR IGNORE INTO entries
-      (job_id, import_id, kind, source, source_time, video_id, query, post_id, title, channel, dedupe_key, import_skip, status, skip_reason)
-      VALUES (@job_id, @import_id, @kind, @source, @source_time, @video_id, @query, @post_id, @title, @channel, @dedupe_key, @import_skip, @status, @skip_reason)`);
+      (job_id, import_id, kind, source, source_time, video_id, query, post_id, title, channel, channel_id, dedupe_key, time_basis, import_skip, status, skip_reason)
+      VALUES (@job_id, @import_id, @kind, @source, @source_time, @video_id, @query, @post_id, @title, @channel, @channel_id, @dedupe_key, @time_basis, @import_skip, @status, @skip_reason)`);
+    // Undated items get their time from the planner, so the unique index can't spot them
+    // again in a later export: match those on (kind, key) instead.
+    const known = db.prepare("SELECT 1 FROM entries WHERE job_id = ? AND kind = ? AND dedupe_key = ? AND time_basis = 'inferred'");
     let added = 0;
     for (const it of items) {
+      if (it.timeBasis === 'inferred' && known.get(jobId, it.kind, it.dedupeKey ?? '')) continue;
       added += ins.run({
         job_id: jobId,
         import_id: importId,
@@ -247,7 +262,9 @@ export function importItems(
         post_id: it.postId,
         title: it.title ?? '',
         channel: it.channel,
+        channel_id: it.channelId ?? null,
         dedupe_key: it.dedupeKey ?? '',
+        time_basis: it.timeBasis ?? 'exact',
         import_skip: it.importSkip,
         status: it.importSkip ? 'skipped' : 'pending',
         skip_reason: it.importSkip,
@@ -542,4 +559,24 @@ export function jobStats(db: Db, jobId: number): JobStats {
     .prepare("SELECT MAX(source_time) t FROM entries WHERE job_id = ? AND status = 'done'")
     .get(jobId) as { t: string | null };
   return { byStatus, byKindStatus, bySkipReason, firstTime: range.a, lastTime: range.b, reached: reached.t };
+}
+
+// ---- M5: actions ------------------------------------------------------------
+
+/** Library saves that run inside watch `hostId` (piggyback), still to do. */
+export function ridersOf(db: Db, jobId: number, hostId: number): Entry[] {
+  return db
+    .prepare("SELECT * FROM entries WHERE job_id = ? AND host_id = ? AND status = 'pending' ORDER BY seq, id")
+    .all(jobId, hostId) as Entry[];
+}
+
+/** Items of one kind finished since `sinceIso` (done or failed), and the oldest of them: for the
+ *  per-kind caps (subscriptions / library saves per hour). */
+export function kindReplayedSince(db: Db, jobId: number, kind: string, sinceIso: string): { n: number; oldest: string | undefined } {
+  const r = db
+    .prepare(
+      "SELECT COUNT(*) n, MIN(finished_at) t FROM entries WHERE job_id = ? AND kind = ? AND finished_at >= ? AND status IN ('done', 'failed')",
+    )
+    .get(jobId, kind, sinceIso) as { n: number; t: string | null };
+  return { n: r.n, oldest: r.t ?? undefined };
 }

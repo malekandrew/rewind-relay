@@ -501,6 +501,12 @@ dashboard); `entries.host_id` (see piggyback); `imports.kind` gains
 Neither file has dates, so each action gets an **inferred** `source_time`, then the existing
 planner sorts everything by it (§5 step 3).
 
+**As built (M5):** placement is relative to the watches that are actually **replayed** (after the
+toggles and unique mode), not the raw history: in unique mode a video replays once, at its
+newest watch, so on the new account that replay *is* the first watch. Placement is recomputed on
+every re-plan for actions not yet done (`src/planner/plan.ts` `placeActions`). Watches store the
+channel ID from the history (`entries.channel_id`); imports from before M5 match by channel name.
+
 - **Subscribe:** right after the replayed watch of that channel's Nth video
   (`subscribeAfterWatches`, default 1 = the first). Channel IDs come from the history's
   `subtitles[0].url` (most watches carry one). Channels never watched go at the very start

@@ -1,9 +1,11 @@
-// New migration dialog: Import → Rules → Account (S-Import, S-Rules, S-Account).
-// Routes: /new (nothing created yet), /new/:id/import|rules|account. The draft is saved as you go.
+// New migration dialog: Export → Import → Rules → Account (PLAN §12.5; S-Import, S-Rules, S-Account).
+// Routes: /new, /new/export|import (nothing created yet), /new/:id/export|import|rules|account.
+// The draft is saved as you go.
 
 import { useEffect, useState } from 'react';
 import { patch, post, type Overview } from '../api';
 import { AccountPanel } from '../components/AccountPanel';
+import { ExportStep } from '../components/ExportStep';
 import { ImportStep } from '../components/ImportStep';
 import { QuietHours, RulesForm } from '../components/RulesForm';
 import { Spinner } from '../components/Shell';
@@ -11,13 +13,31 @@ import { duration, fmt } from '../format';
 import { Icon } from '../icons';
 import { Link, navigate, useAction, useJob, useToast } from '../lib';
 
-const STEPS = ['import', 'rules', 'account'] as const;
-type Step = (typeof STEPS)[number];
-const LABEL: Record<Step, string> = { import: 'Import', rules: 'Rules', account: 'Account' };
+const STEPS = ['export', 'import', 'rules', 'account'] as const;
+export type Step = (typeof STEPS)[number];
+const LABEL: Record<Step, string> = { export: 'Export', import: 'Import', rules: 'Rules', account: 'Account' };
 
-export function NewMigration({ id, step }: { id: number | null; step: Step }) {
-  if (id === null) return <Dialog job={null} step="import" setJob={() => {}} />;
-  return <Existing id={id} step={step} />;
+/** Once the guide has been read (or skipped), new migrations open on Import. Per browser. */
+const GUIDE_KEY = 'rr.exportGuideSeen';
+export const guideSeen = () => {
+  try {
+    return localStorage.getItem(GUIDE_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
+const markGuideSeen = () => {
+  try {
+    localStorage.setItem(GUIDE_KEY, '1');
+  } catch {
+    /* private mode: show it again next time */
+  }
+};
+
+export function NewMigration({ id, step }: { id: number | null; step: Step | null }) {
+  const first: Step = step ?? (guideSeen() ? 'import' : 'export');
+  if (id === null) return <Dialog job={null} step={first === 'export' ? 'export' : 'import'} setJob={() => {}} />;
+  return <Existing id={id} step={first} />;
 }
 
 function Existing({ id, step }: { id: number; step: Step }) {
@@ -33,8 +53,12 @@ function Dialog({ job, step, setJob }: { job: Overview | null; step: Step; setJo
   const [name, setName] = useState(job?.name ?? '');
   useEffect(() => setName((n) => n || job?.name || ''), [job?.name]);
   const idx = STEPS.indexOf(step);
-  const go = (s: Step) => job && navigate(`/new/${job.id}/${s}`);
-  const hasItems = (job?.total ?? 0) > 0;
+  const go = (s: Step) => {
+    if (s !== 'export') markGuideSeen();
+    navigate(job ? `/new/${job.id}/${s}` : `/new/${s}`);
+  };
+  // Watch or search history is the one thing a migration needs (PLAN §12.5).
+  const hasItems = !!job?.imports.some((i) => ['watch', 'search', 'mixed'].includes(i.kind));
 
   const saveName = async () => {
     if (job && name.trim() && name.trim() !== job.name) {
@@ -69,7 +93,7 @@ function Dialog({ job, step, setJob }: { job: Overview | null; step: Step; setJo
       <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-title">
         <div className="dialog-head">
           <h1 id="dlg-title" className="ellipsis">
-            {step === 'import' ? 'New migration' : (job?.name ?? 'New migration')}
+            {step === 'import' || step === 'export' ? 'New migration' : (job?.name ?? 'New migration')}
           </h1>
           {job && <span className="tag">Saved as draft</span>}
           <Link to="/" className="ib" aria-label="Close" onClick={() => void saveName()}>
@@ -79,7 +103,7 @@ function Dialog({ job, step, setJob }: { job: Overview | null; step: Step; setJo
         <ol className="steps" aria-label="Steps">
           {STEPS.map((s, i) => (
             <li key={s} className={i < idx ? 'done' : i === idx ? 'cur' : ''} aria-current={i === idx ? 'step' : undefined}>
-              <button type="button" disabled={!job || (i > 0 && !hasItems)} onClick={() => go(s)}>
+              <button type="button" disabled={i > 1 && (!job || !hasItems)} onClick={() => go(s)}>
                 {LABEL[s]}
               </button>
               {i < STEPS.length - 1 && <span className={`line ${i < idx ? 'done' : ''}`} />}
@@ -88,6 +112,7 @@ function Dialog({ job, step, setJob }: { job: Overview | null; step: Step; setJo
           ))}
         </ol>
 
+        {step === 'export' && <ExportStep />}
         {step === 'import' && <ImportStep job={job} onCreate={create} onChanged={setJob} name={name} setName={setName} />}
         {step === 'rules' && job && <RulesForm job={job} onChanged={setJob} inDialog />}
         {step === 'account' && job && (
@@ -126,6 +151,7 @@ function Dialog({ job, step, setJob }: { job: Overview | null; step: Step; setJo
         )}
 
         <div className="dialog-foot">
+          {step === 'export' && <span className="note">Already have your files? Go straight to Import.</span>}
           {step === 'import' && (
             <span className="note">
               <Icon name="lock" color="#AAAAAA" />
@@ -148,11 +174,16 @@ function Dialog({ job, step, setJob }: { job: Overview | null; step: Step; setJo
               Back
             </button>
           )}
-          {step !== 'account' ? (
+          {step === 'export' ? (
+            <button type="button" className="pill primary" onClick={() => go('import')}>
+              I have my files
+            </button>
+          ) : step !== 'account' ? (
             <button
               type="button"
               className="pill primary"
               disabled={!job || !hasItems}
+              title={job && !hasItems ? 'Add watch history or search history first' : undefined}
               onClick={async () => {
                 await saveName();
                 go(STEPS[idx + 1]!);

@@ -3,6 +3,7 @@
 
 import { applyPlan } from '../planner/plan.js';
 import { importItems, mustGetJob, sha256, updateJob, type Db, type ImportResult } from '../store/db.js';
+import { parseTakeoutCsv } from './csv.js';
 import { parseTakeout } from './parse.js';
 
 export interface ImportWindow {
@@ -36,7 +37,28 @@ function decode(buf: Buffer, filename: string): unknown {
   }
 }
 
+/** The files Rewind Relay reads, for error messages. */
+const KNOWN = 'watch-history.json, search-history.json, subscriptions.csv or music library songs.csv';
+
+/** Subscriptions or YouTube Music library CSV: no dates, so the window doesn't apply. */
+function importCsv(db: Db, jobId: number, buf: Buffer, filename: string): FileImport {
+  const parsed = parseTakeoutCsv(buf.toString('utf8'));
+  if (!parsed) throw new TakeoutFormatError(`${filename} is not a file Rewind Relay knows. Expected ${KNOWN}.`);
+  const k = parsed.kind === 'subscriptions' ? 'subscribe' : 'library_add';
+  const counts: Record<string, number> = { invalid: parsed.invalid, kept: parsed.items.length, inFile: parsed.items.length, [k]: parsed.items.length };
+  const r = importItems(db, jobId, { filename, sha256: sha256(buf), kind: parsed.kind }, parsed.items, counts);
+  if (!r.duplicateFile) {
+    const job = mustGetJob(db, jobId);
+    applyPlan(db, jobId, job.settings);
+    if (job.status === 'completed') updateJob(db, jobId, { status: 'ready' });
+  }
+  return { ...r, filename, fileKind: parsed.kind, counts };
+}
+
+/** Import any supported Takeout file, recognised by its content (not its name). */
 export function importTakeoutFile(db: Db, jobId: number, buf: Buffer, filename: string, w: ImportWindow = {}): FileImport {
+  const head = buf.subarray(0, 512).toString('utf8').replace(/^\uFEFF/, '').trimStart();
+  if (head && !/^[[{<]/.test(head)) return importCsv(db, jobId, buf, filename);
   let parsed;
   try {
     parsed = parseTakeout(decode(buf, filename));

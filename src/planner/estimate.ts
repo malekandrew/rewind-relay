@@ -11,20 +11,30 @@ export function secondsPerItem(kind: string, s: Settings): number {
   // Songs played in full on YouTube: a typical song's length (songs from regular YouTube history
   // can't be told apart before they play, so those count as normal videos).
   if (kind === 'watch_music' && s.musicVideos === 'full') return 4 + TYPICAL_SONG_SEC;
+  // Subscribe: open the channel, click, reload to confirm. Library save: ~2 s inside the song's
+  // own replay ('library_ride'), ~6 s on its own (open the song without playing it, save).
+  if (kind === 'subscribe') return 5;
+  if (kind === 'library_ride') return 2;
+  if (kind === 'library_add') return 6;
   if (kind === 'watch' || kind === 'watch_music') return 3 + s.introSec + s.leadSec + s.settleSec + 1; // load, play, outro, settle, leave via logo
   return 5; // search / post: load + checks
 }
 
 export function estimateSeconds(pending: Record<string, number>, s: Settings): number {
-  const items = Object.values(pending).reduce((a, b) => a + b, 0);
-  if (!items) return 0;
+  // Piggybacked saves aren't items of their own for delays, breaks and caps.
+  const items = Object.entries(pending).reduce((a, [k, n]) => a + (k === 'library_ride' ? 0 : n), 0);
+  if (!items && !pending.library_ride) return 0;
   let work = 0;
   for (const [kind, n] of Object.entries(pending)) work += n * secondsPerItem(kind, s);
-  const delays = items * ((s.delayMinSec + s.delayMaxSec) / 2);
+  const actions = (pending.subscribe ?? 0) + (pending.library_add ?? 0) + (pending.library_ride ?? 0);
+  const delays = items * ((s.delayMinSec + s.delayMaxSec) / 2) + actions * s.actionDelaySec;
   const breaks = s.breakEvery ? Math.floor(items / s.breakEvery) * ((s.breakMinSec + s.breakMaxSec) / 2) : 0;
   let total = work + delays + breaks;
   // Caps put a floor under it.
   if (s.hourlyCap > 0) total = Math.max(total, (items / s.hourlyCap) * 3600);
+  if (s.subscribesPerHour > 0) total = Math.max(total, ((pending.subscribe ?? 0) / s.subscribesPerHour) * 3600);
+  const saves = (pending.library_add ?? 0) + (pending.library_ride ?? 0);
+  if (s.librarySavesPerHour > 0) total = Math.max(total, (saves / s.librarySavesPerHour) * 3600);
   const days = s.dailyCap > 0 ? items / s.dailyCap : 0;
   if (days > 1) total = Math.max(total, Math.floor(days) * 86_400);
   // Quiet hours stretch the wall-clock time.

@@ -10,7 +10,9 @@ import {
   addEvent,
   countReplayedSince,
   finishEntry,
+  kindReplayedSince,
   markInProgress,
+  ridersOf,
   mustGetJob,
   nextPending,
   oldestReplayedSince,
@@ -22,7 +24,9 @@ import {
   type EventRow,
   type Level,
 } from '../store/db.js';
+import { replayLibraryAdd, saveToLibrary } from './handlers/library.js';
 import { replayPost } from './handlers/post.js';
+import { REFUSED, replaySubscribe } from './handlers/subscribe.js';
 import { replaySearch } from './handlers/search.js';
 import type { HandlerResult } from './handlers/types.js';
 import { NOT_ON_MUSIC, replayWatch } from './handlers/watch.js';
@@ -35,8 +39,10 @@ const ITEM_TIMEOUT_MS = 5 * 60_000;
 /** What the runner drives. The browser in production; a fake in tests. */
 export interface ReplayTarget {
   identity(): Promise<P.Identity>;
-  /** `skip` aborts when the user skips this item: stop driving the browser and return soon. */
-  replay(e: Entry, s: Settings, log: (m: string) => void, skip?: AbortSignal): Promise<HandlerResult>;
+  /** `skip` aborts when the user skips this item: stop driving the browser and return soon.
+   *  `riders`: library saves to do inside this watch, after it (piggyback, PLAN §12.3); their
+   *  results come back in `riders` of the result (any left out stay pending). */
+  replay(e: Entry, s: Settings, log: (m: string) => void, skip?: AbortSignal, riders?: Entry[]): Promise<HandlerResult>;
   /** Reads /feed/history for spot checks. Optional: without it, spot checks are skipped. */
   history?(): Promise<P.HistoryPage>;
   close(): Promise<void>;
@@ -50,6 +56,7 @@ export function pauseReasonFor(reason: string | undefined): string | null {
   if (reason.startsWith('blocked:')) return `Bot check or sign-in wall (${reason.slice(8).trim()})`;
   if (reason.includes('not signed in')) return 'Signed out of YouTube';
   if (reason.includes('autoplay')) return 'Could not switch autoplay off';
+  if (reason.startsWith(REFUSED)) return `YouTube refused the action: ${reason.slice(REFUSED.length).trim()}. Lower the per-hour cap or wait, then resume`;
   return null;
 }
 
@@ -115,7 +122,15 @@ const describe = (e: Entry) =>
     ? `watch ${e.video_id}${e.title ? ` "${e.title.slice(0, 60)}"` : ''}`
     : e.kind === 'search'
       ? `search "${e.query}"`
-      : `${e.kind} ${e.post_id ?? e.id}`;
+      : e.kind === 'subscribe'
+        ? `subscribe to ${e.channel_id}${e.title ? ` "${e.title.slice(0, 60)}"` : ''}`
+        : e.kind === 'library_add'
+          ? `save to library ${e.video_id}${e.title ? ` "${e.title.slice(0, 60)}"` : ''}`
+          : `${e.kind} ${e.post_id ?? e.id}`;
+
+/** The per-hour cap that applies to an item's kind (0 = none). */
+const kindCap = (kind: string, s: Settings) =>
+  kind === 'subscribe' ? s.subscribesPerHour : kind === 'library_add' ? s.librarySavesPerHour : 0;
 
 export async function runJob(db: Db, jobRef: number | string, target: ReplayTarget, opts: RunOptions = {}): Promise<RunSummary> {
   const job = mustGetJob(db, jobRef);
@@ -242,24 +257,73 @@ export async function runJob(db: Db, jobRef: number | string, target: ReplayTarg
         return summary;
       }
 
+      // Per-kind caps (subscriptions, library saves per hour). The timeline is one sequence, so
+      // the whole run waits; that keeps the order.
+      const cap = kindCap(e.kind, s);
+      if (cap) {
+        const k = kindReplayedSince(db, job.id, e.kind, hourAgo);
+        const w = capWaitMs(k.n, cap, k.oldest, HOUR, t);
+        if (w) {
+          ev('info', `${e.kind === 'subscribe' ? 'subscriptions' : 'library saves'} per hour cap reached: waiting ${Math.round(w / 60_000)} min`);
+          await sleep(w, signal);
+          continue;
+        }
+      }
+      // Library saves that ride along with this watch (unless their cap is reached: then they
+      // run on their own later, after the wait).
+      let riders: Entry[] = [];
+      if (e.kind === 'watch' && s.includeLibrary) {
+        riders = ridersOf(db, job.id, e.id);
+        if (riders.length && s.librarySavesPerHour) {
+          const k = kindReplayedSince(db, job.id, 'library_add', hourAgo);
+          riders = riders.slice(0, Math.max(0, s.librarySavesPerHour - k.n));
+        }
+      }
+
       markInProgress(db, e.id);
+      for (const x of riders) markInProgress(db, x.id);
       opts.onUpdate?.({ type: 'item', entryId: e.id });
-      ev('info', `#${e.seq} ${describe(e)} (from ${e.source_time.slice(0, 10)})`, e.id);
+      ev('info', `#${e.seq} ${describe(e)} (from ${e.source_time.slice(0, 10)})${riders.length ? `, then save it to the library` : ''}`, e.id);
       const skip = opts.itemSignal?.(e.id);
       let r: HandlerResult;
       try {
         r = await withTimeout(target.replay(e, s, (m) => {
             out(`    ${m}`);
             opts.onUpdate?.({ type: 'step', entryId: e.id, message: m });
-          }, skip), ITEM_TIMEOUT_MS, 'item');
+          }, skip, riders.length ? riders : undefined), ITEM_TIMEOUT_MS, 'item');
       } catch (err) {
         const msg = (err as Error).message;
         if (msg.startsWith('Chrome connection lost') && !skip?.aborted) {
           finishEntry(db, e.id, 'pending', { reason: msg });
+          for (const x of riders) finishEntry(db, x.id, 'pending', {});
           ev('warn', `${msg}: item re-queued`, e.id);
           continue;
         }
         r = { status: 'failed', reason: msg, ms: 0 };
+      }
+
+      // Riders: record what the handler did for them; any it didn't get to go back to pending
+      // and run on their own (standalone) when the queue reaches them.
+      let riderPause: string | null = null;
+      for (const x of riders) {
+        const rr = r.riders?.find((y) => y.id === x.id)?.result;
+        if (!rr) {
+          finishEntry(db, x.id, 'pending', {});
+          continue;
+        }
+        const rp = rr.status === 'failed' ? pauseReasonFor(rr.reason) : null;
+        if (rp) {
+          finishEntry(db, x.id, 'pending', { reason: rr.reason });
+          riderPause ??= rp;
+          continue;
+        }
+        finishEntry(db, x.id, rr.status, { reason: rr.reason, evidence: { ...(rr.evidence as object), piggyback: e.id } });
+        summary[rr.status]++;
+        ev(
+          rr.status === 'failed' ? 'error' : 'info',
+          `#${x.seq} ${describe(x)}: ${rr.status}${rr.reason ? `: ${rr.reason}` : ''} (${(rr.ms / 1000).toFixed(1)}s, inside #${e.seq})`,
+          x.id,
+        );
       }
 
       // The user skipped it: whatever the handler managed, it counts as skipped. skip_reason 'user'
@@ -290,6 +354,10 @@ export async function runJob(db: Db, jobRef: number | string, target: ReplayTarg
         `#${e.seq} ${r.status}${r.reason ? `: ${r.reason}` : ''} (${(r.ms / 1000).toFixed(1)}s)`,
         e.id,
       );
+      if (riderPause) {
+        summary.stop = pause(riderPause);
+        return summary;
+      }
 
       if (r.status === 'failed') {
         consecutiveFailures++;
@@ -316,7 +384,8 @@ export async function runJob(db: Db, jobRef: number | string, target: ReplayTarg
 
       const brk = breakMs(s, summary.processed);
       if (brk) ev('info', `break: ${Math.round(brk / 1000)}s`);
-      await sleep(brk || itemDelayMs(s), signal);
+      const acted = e.kind === 'subscribe' || e.kind === 'library_add' || riders.length > 0;
+      await sleep((brk || itemDelayMs(s)) + (acted ? s.actionDelaySec * 1000 : 0), signal);
     }
 
     // Stopped by signal or limit: leave the job paused, resumable.
@@ -379,7 +448,7 @@ export async function browserTarget(cdp: { host: string; port: number }, log: (m
       await d.navigate('about:blank').catch(() => undefined);
       return page;
     },
-    async replay(e, s, itemLog, skip) {
+    async replay(e, s, itemLog, skip, riders) {
       const raw = await driver();
       const d = skip ? skippable(raw, skip) : raw;
       const onSkip = () => {
@@ -403,11 +472,26 @@ export async function browserTarget(cdp: { host: string; port: number }, log: (m
             // like the original (M3). Videos it won't play (non-music) fall back to YouTube.
             if (e.source === 'music' && s.musicSite === 'music') {
               const r = await replayWatch(d, e.video_id!, itemLog, { ...opts, site: 'music' });
-              if (!(r.status === 'skipped' && r.reason === NOT_ON_MUSIC)) return r;
+              if (!(r.status === 'skipped' && r.reason === NOT_ON_MUSIC)) {
+                // Piggyback: save the song from the YouTube Music page that's still open.
+                if (riders?.length && r.status === 'done') {
+                  const done: { id: number; result: HandlerResult }[] = [];
+                  for (const x of riders) {
+                    itemLog('saving it to the library');
+                    done.push({ id: x.id, result: await saveToLibrary(d, itemLog) });
+                  }
+                  return { ...r, riders: done };
+                }
+                return r;
+              }
               itemLog('YouTube Music won’t play it: replaying it on YouTube instead');
             }
             return replayWatch(d, e.video_id!, itemLog, opts);
           }
+          case 'subscribe':
+            return replaySubscribe(d, e.channel_id!, itemLog);
+          case 'library_add':
+            return replayLibraryAdd(d, e.video_id!, itemLog);
           case 'search':
             return replaySearch(d, e.query!, itemLog);
           case 'post':

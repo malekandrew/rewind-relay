@@ -302,3 +302,85 @@ export const HISTORY_PAGE = `(() => {
   walk(data.contents);
   return { state, items };
 })()`;
+
+// ---- M5: subscriptions and YouTube Music library (PLAN §12) ------------------------------
+
+export interface SubscribeState {
+  /** From the page's own data (language-independent); null when it can't be read. */
+  subscribed: boolean | null;
+  /** Centre of the channel header's Subscribe button, or null. */
+  button: { x: number; y: number } | null;
+  /** The button's label: changes when the click takes. */
+  label: string | null;
+}
+
+/** On a channel page: is the account subscribed to `channelId`, and where is the header's
+ *  Subscribe button? Language-independent: the button's view model carries the channel ID and the
+ *  texts of both states (subscribeButtonContent / unsubscribeButtonContent); the state is the one
+ *  whose text the button shows. (The page's subscriptionStateEntity would say it too, but YouTube
+ *  drops it from ytInitialData a few seconds after load: 2026-12 spike.) */
+export const subscribeState = (channelId: string) => `(() => {
+  const id = ${JSON.stringify(channelId)};
+  const hosts = [...document.querySelectorAll('yt-subscribe-button-view-model')];
+  const h = hosts.find((x) => x.data && x.data.channelId === id && x.closest('yt-page-header-renderer, #page-header'))
+    || hosts.find((x) => x.data && x.data.channelId === id);
+  const b = h && h.querySelector('button');
+  if (!b) return { subscribed: null, button: null, label: null };
+  const text = (o) => (o && (o.buttonText || '')).trim();
+  const shown = b.textContent.trim();
+  const on = text(h.data.unsubscribeButtonContent);
+  const off = text(h.data.subscribeButtonContent);
+  const subscribed = shown && shown === on ? true : shown && shown === off ? false : null;
+  const r = b.getBoundingClientRect();
+  const button = r.width > 0 && r.height > 0 ? { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) } : null;
+  return { subscribed, button, label: shown };
+})()`;
+
+/** Visible toasts and dialogs (YouTube and YouTube Music): what it says after an action, e.g. a
+ *  limit message. */
+export const NOTICES = `(() => [...document.querySelectorAll(
+  'tp-yt-paper-toast, yt-notification-action-renderer, ytmusic-notification-text-renderer, yt-confirm-dialog-renderer, tp-yt-paper-dialog'
+)].filter((t) => { const r = t.getBoundingClientRect(); return r.width > 0 && r.height > 0; })
+  .map((t) => t.innerText.trim().replace(/\\s+/g, ' ')).filter(Boolean).slice(0, 4))()`;
+
+/** YouTube Music: centre of the player bar's ⋮ (action menu) button. */
+export const YTM_MENU_BUTTON = `(() => {
+  const b = [...document.querySelectorAll('ytmusic-player-bar ytmusic-menu-renderer yt-button-shape button, ytmusic-player-bar ytmusic-menu-renderer button')]
+    .find((x) => { const r = x.getBoundingClientRect(); return r.width > 0 && r.height > 0; });
+  if (!b) return null;
+  const r = b.getBoundingClientRect();
+  return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+})()`;
+
+export interface LibraryItem {
+  /** The menu's "Save to library" / "Remove from library" toggle is on. */
+  saved: boolean;
+  x: number;
+  y: number;
+}
+
+/** YouTube Music, with a ⋮ menu open: the library toggle, found by its icon (BOOKMARK_BORDER /
+ *  BOOKMARK), not its words. null = the open menu has none (not a song, or no menu open). */
+export const YTM_LIBRARY_ITEM = `(() => {
+  const i = [...document.querySelectorAll('ytmusic-toggle-menu-service-item-renderer')].find((x) => {
+    const r = x.getBoundingClientRect();
+    const d = x.data || {};
+    return r.width > 0 && r.height > 0 && /^BOOKMARK/.test((d.defaultIcon && d.defaultIcon.iconType) || '');
+  });
+  if (!i) return null;
+  const r = i.getBoundingClientRect();
+  return { saved: !!i.data.isToggled, x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+})()`;
+
+/** YouTube Music: is a ⋮ menu popup open? */
+export const YTM_MENU_OPEN = `(() => [...document.querySelectorAll('ytmusic-menu-popup-renderer')]
+  .some((p) => { const r = p.getBoundingClientRect(); return r.width > 0 && r.height > 0; }))()`;
+
+/** Stop the player if it exists yet: true once stopped (used to open a song without playing it). */
+export const STOP_IF_READY = `(() => {
+  const p = document.querySelector('#movie_player');
+  if (!p || typeof p.stopVideo !== 'function') return false;
+  try { p.stopVideo(); } catch (e) { return false; }
+  const v = p.querySelector('video');
+  return !v || v.paused;
+})()`;

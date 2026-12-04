@@ -5,7 +5,7 @@
 import { z } from 'zod';
 import { normalizeQuery, VIDEO_ID_RE } from '../engine/evidence.js';
 
-export type Kind = 'watch' | 'search' | 'post' | 'other';
+export type Kind = 'watch' | 'search' | 'post' | 'other' | 'subscribe' | 'library_add';
 export type Source = 'youtube' | 'music';
 
 /** Reasons an item is skipped on import. Stored, never dropped (README → Decisions). */
@@ -21,6 +21,11 @@ export interface Item {
   postId: string | null;
   title: string | null;
   channel: string | null;
+  /** Watches: the channel's ID (UC…), from the history's channel link. Subscriptions: the
+   *  channel to subscribe to. */
+  channelId?: string | null;
+  /** 'inferred' for undated actions (subscriptions, library saves): the planner places them. */
+  timeBasis?: 'exact' | 'inferred';
   /** What makes two items "the same" for unique mode. */
   dedupeKey: string | null;
   importSkip: ImportSkip | null;
@@ -62,6 +67,7 @@ export function classify(e: RawEntry): Item {
   const source: Source = e.header === 'YouTube Music' ? 'music' : 'youtube';
   const url = parseUrl(e.titleUrl);
   const channel = e.subtitles?.[0]?.name ?? null;
+  const channelId = parseUrl(e.subtitles?.[0]?.url)?.pathname.match(/^\/channel\/(UC[A-Za-z0-9_-]{22})$/)?.[1] ?? null;
   const base = {
     source,
     sourceTime: new Date(e.time).toISOString(),
@@ -70,6 +76,7 @@ export function classify(e: RawEntry): Item {
     postId: null,
     title: stripPrefix(e.title),
     channel,
+    channelId,
     dedupeKey: null,
     importSkip: null,
   } satisfies Omit<Item, 'kind'>;

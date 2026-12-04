@@ -29,7 +29,8 @@ export const JOB_USAGE = `
   job create <name> [--profile p]   new migration job (profile = Chrome profile, default $RR_PROFILE or "test")
   job list
   import <job> <file.json...> [--since ISO] [--until ISO]
-                             add Takeout watch/search history (re-importing a file is a no-op);
+                             add Takeout files: watch/search history JSON, subscriptions.csv, music library songs.csv
+                             (recognised by content; re-importing a file is a no-op);
                              --since/--until keep only items in that time window
   settings <job> [key=value...]   show or change settings (toggles re-plan the job);
                              preset=cautious|balanced|fast|unlimited sets all pacing values; caps 0 = no limit
@@ -79,10 +80,10 @@ function printPreview(db: Db, jobRef: string) {
   say(`History ${st.firstTime?.slice(0, 10) ?? '-'} → ${st.lastTime?.slice(0, 10) ?? '-'} · ${total} items`);
   say();
   const statuses = ['pending', 'in_progress', 'done', 'skipped', 'failed'];
-  say(['kind'.padEnd(8), ...statuses.map((s) => s.padStart(13))].join(''));
+  say(['kind'.padEnd(12), ...statuses.map((s) => s.padStart(13))].join(''));
   for (const [kind, m] of Object.entries(st.byKindStatus))
-    say([kind.padEnd(8), ...statuses.map((s) => String(m[s] ?? 0).padStart(13))].join(''));
-  say(['total'.padEnd(8), ...statuses.map((s) => String(st.byStatus[s] ?? 0).padStart(13))].join(''));
+    say([kind.padEnd(12), ...statuses.map((s) => String(m[s] ?? 0).padStart(13))].join(''));
+  say(['total'.padEnd(12), ...statuses.map((s) => String(st.byStatus[s] ?? 0).padStart(13))].join(''));
   if (Object.keys(st.bySkipReason).length) {
     say();
     say('Not replayed:');
@@ -90,6 +91,11 @@ function printPreview(db: Db, jobRef: string) {
   }
   const pending: Record<string, number> = {};
   for (const [kind, m] of Object.entries(st.byKindStatus)) pending[kind] = (m.pending ?? 0) + (m.in_progress ?? 0);
+  const rides = (db.prepare("SELECT COUNT(*) n FROM entries WHERE job_id = ? AND kind = 'library_add' AND host_id IS NOT NULL AND status = 'pending'").get(job.id) as { n: number }).n;
+  if (rides) {
+    pending.library_add = (pending.library_add ?? 0) - rides;
+    pending.library_ride = rides;
+  }
   say();
   if (st.reached) say(`Reached: ${st.reached.slice(0, 10)} (newest original date replayed so far)`);
   say(`Estimated time left at current pacing: ${formatDuration(estimateSeconds(pending, job.settings))}`);
@@ -102,10 +108,14 @@ function printEntries(rows: Entry[]) {
         ? `${e.video_id ?? '-'}  ${e.title ?? ''}`
         : e.kind === 'search'
           ? `"${e.query}"`
-          : `${e.post_id ?? ''} ${e.title ?? ''}`;
+          : e.kind === 'subscribe'
+            ? `${e.channel_id ?? '-'}  ${e.title ?? ''}`
+            : e.kind === 'library_add'
+              ? `${e.video_id ?? '-'}  ${e.title ?? ''}${e.host_id ? ` (inside ${e.host_id})` : ''}`
+              : `${e.post_id ?? ''} ${e.title ?? ''}`;
     const why = e.status === 'skipped' ? e.skip_reason : e.status === 'failed' || e.last_error ? e.last_error : '';
     say(
-      `${String(e.id).padStart(6)} #${String(e.seq ?? '-').padEnd(6)} ${e.source_time.slice(0, 16)}  ${e.kind.padEnd(6)} ${e.source === 'music' ? '♪' : ' '} ${e.status.padEnd(11)} ${what.slice(0, 70)}${why ? `  [${why}]` : ''}`,
+      `${String(e.id).padStart(6)} #${String(e.seq ?? '-').padEnd(6)} ${e.source_time.slice(0, 16)}  ${e.kind.padEnd(11)} ${e.source === 'music' ? '♪' : ' '} ${e.status.padEnd(11)} ${what.slice(0, 70)}${why ? `  [${why}]` : ''}`,
     );
   }
 }

@@ -12,7 +12,7 @@ import { connect } from '../browser/driver.js';
 import { lockHolder } from '../engine/lock.js';
 import { estimateSeconds } from '../planner/estimate.js';
 import { applyPlan, REPLAY_TYPES, typeOf, type ReplayType } from '../planner/plan.js';
-import { PACING_PRESETS, PLAN_KEYS, Settings, type PacingPreset } from '../settings.js';
+import { PACING_PRESETS, PLAN_KEYS, Settings, unavailableRules, type PacingPreset, type Requirement } from '../settings.js';
 import {
   addEvent,
   createJob,
@@ -152,6 +152,8 @@ export async function buildApp(o: AppOptions): Promise<FastifyInstance> {
       byKindStatus: st.byKindStatus,
       bySkipReason: st.bySkipReason,
       plan: planBuckets(db, j.id),
+      data: [...availableData(db, j.id)],
+      unavailable: unavailableRules(availableData(db, j.id)),
       types: typeCounts(db, j.id, j.settings),
       imports: listImports(db, j.id),
       estimateNonstopSec: estimateSeconds(pending, { ...j.settings, hourlyCap: 0, dailyCap: 0, quietHours: null }),
@@ -282,7 +284,7 @@ export async function buildApp(o: AppOptions): Promise<FastifyInstance> {
     const q = z
       .object({
         status: z.enum(['pending', 'in_progress', 'done', 'skipped', 'failed']).optional(),
-        kind: z.enum(['watch', 'search', 'post', 'other']).optional(),
+        kind: z.enum(['watch', 'search', 'post', 'other', 'subscribe', 'library_add']).optional(),
         source: z.enum(['youtube', 'music']).optional(),
         q: z.string().max(200).optional(),
         offset: z.coerce.number().int().min(0).default(0),
@@ -498,6 +500,9 @@ export function entryView(e: Entry) {
     post_id: e.post_id,
     title: e.title,
     channel: e.channel,
+    channel_id: e.channel_id,
+    time_basis: e.time_basis,
+    host_id: e.host_id,
     status: e.status,
     skip_reason: e.skip_reason,
     attempts: e.attempts,
@@ -511,7 +516,8 @@ function pendingByKind(db: Db, jobId: number): Record<string, number> {
   const out: Record<string, number> = {};
   for (const r of db
     .prepare(
-      `SELECT CASE WHEN kind = 'watch' AND source = 'music' THEN 'watch_music' ELSE kind END k, COUNT(*) n
+      `SELECT CASE WHEN kind = 'watch' AND source = 'music' THEN 'watch_music'
+                   WHEN kind = 'library_add' AND host_id IS NOT NULL THEN 'library_ride' ELSE kind END k, COUNT(*) n
        FROM entries WHERE job_id = ? AND status IN ('pending', 'in_progress') GROUP BY k`,
     )
     .all(jobId) as { k: string; n: number }[])
@@ -540,7 +546,8 @@ function typeCounts(db: Db, jobId: number, st: Settings) {
     else if (r.status === 'pending' || r.status === 'in_progress') c.left += r.n;
     else if (r.status === 'failed') c.failed += r.n;
     else if (r.skip_reason?.startsWith('auto:toggle_')) {
-      const unique = r.kind === 'post' || (r.kind === 'watch' ? st.videos : st.searches) === 'unique';
+      const unique =
+        r.kind === 'post' || r.kind === 'subscribe' || r.kind === 'library_add' || (r.kind === 'watch' ? st.videos : st.searches) === 'unique';
       c.off += unique && r.u ? r.u : r.n;
     }
   }
@@ -549,15 +556,37 @@ function typeCounts(db: Db, jobId: number, st: Settings) {
 
 /** Items the plan replays (pending, in progress, done or failed), by bucket: the Rules preview. */
 function planBuckets(db: Db, jobId: number) {
-  const out = { videos: 0, music: 0, posts: 0, searches: 0 };
+  const out = { videos: 0, music: 0, posts: 0, searches: 0, subscriptions: 0, library: 0, libraryRides: 0 };
   for (const r of db
     .prepare(
       "SELECT kind, source, COUNT(*) n FROM entries WHERE job_id = ? AND status IN ('pending', 'in_progress', 'done', 'failed') GROUP BY kind, source",
     )
     .all(jobId) as { kind: string; source: string; n: number }[]) {
-    if (r.kind === 'watch') out[r.source === 'music' ? 'music' : 'videos'] += r.n;
+    if (r.kind === 'subscribe') out.subscriptions += r.n;
+    else if (r.kind === 'library_add') out.library += r.n;
+    else if (r.kind === 'watch') out[r.source === 'music' ? 'music' : 'videos'] += r.n;
     else if (r.kind === 'post') out.posts += r.n;
     else if (r.kind === 'search') out.searches += r.n;
   }
+  out.libraryRides = (
+    db.prepare("SELECT COUNT(*) n FROM entries WHERE job_id = ? AND kind = 'library_add' AND host_id IS NOT NULL AND status = 'pending'").get(jobId) as {
+      n: number;
+    }
+  ).n;
   return out;
+}
+
+/** What the migration's files hold, for the rules that need it (PLAN §12.5). */
+export function availableData(db: Db, jobId: number): Set<Requirement> {
+  const have = new Set<Requirement>();
+  for (const r of db
+    .prepare('SELECT DISTINCT kind, source FROM entries WHERE job_id = ? AND import_skip IS NULL')
+    .all(jobId) as { kind: string; source: string }[]) {
+    if (r.kind === 'watch') have.add(r.source === 'music' ? 'watch:music' : 'watch').add('watch');
+    else if (r.kind === 'search') have.add(r.source === 'music' ? 'search:music' : 'search').add('search');
+    else if (r.kind === 'post') have.add('post');
+    else if (r.kind === 'subscribe') have.add('subscriptions');
+    else if (r.kind === 'library_add') have.add('music_library');
+  }
+  return have;
 }

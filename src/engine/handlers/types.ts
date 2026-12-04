@@ -6,4 +6,6 @@ export interface HandlerResult {
   reason?: string;
   evidence?: unknown;
   ms: number;
+  /** Library saves done inside this watch (piggyback), by entry id. */
+  riders?: { id: number; result: HandlerResult }[];
 }

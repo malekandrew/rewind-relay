@@ -189,7 +189,14 @@ function NowReplaying({ j, step, running }: { j: Overview; step: string | null; 
               {entryTitle(item)}
             </span>
             <span className="small muted ellipsis">
-              {[entrySub(item), `first ${item.kind === 'search' ? 'searched' : 'watched'} ${dayTime(item.source_time)}`].filter(Boolean).join(' · ')}
+              {[
+                entrySub(item),
+                item.time_basis === 'inferred'
+                  ? `placed at ${dayTime(item.source_time)} (no date in Takeout)`
+                  : `first ${item.kind === 'search' ? 'searched' : 'watched'} ${dayTime(item.source_time)}`,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
             </span>
           </div>
           <div>

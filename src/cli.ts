@@ -6,7 +6,9 @@ import { writeFile } from 'node:fs/promises';
 import { browserVersion, connect, type BrowserDriver } from './browser/driver.js';
 import * as P from './browser/page.js';
 import { parseVideoId } from './engine/evidence.js';
+import { replayLibraryAdd, saveToLibrary } from './engine/handlers/library.js';
 import { replaySearch } from './engine/handlers/search.js';
+import { replaySubscribe } from './engine/handlers/subscribe.js';
 import { replayWatch } from './engine/handlers/watch.js';
 import { JOB_USAGE, jobCommand } from './jobs-cli.js';
 
@@ -18,6 +20,10 @@ const USAGE = `usage: rr <command> [args]
                              replay one watch: play the first --intro s (default 4), seek to
                              --lead s before the end (default 3), play out, check it registered
   search-one "<query>"       replay one search and check it loaded signed in
+  subscribe-one <channelId>  subscribe to one channel (UC…) and confirm it after a reload
+  library-one <videoId> [--host]
+                             save one song to the YouTube Music library without playing it
+                             (--host: replay it on YouTube Music first, then save, as a piggyback)
   screenshot [file.png]      save a screenshot of the Chrome tab
 
 env: RR_CDP_HOST (default 127.0.0.1), RR_CDP_PORT (default 9222),
@@ -94,6 +100,26 @@ async function main(argv: string[]): Promise<number> {
       const q = args.join(' ').trim();
       if (!q) throw new Error('search-one needs a query');
       const r = await withBrowser((b) => replaySearch(b, q, log));
+      out(r);
+      return r.status === 'failed' ? 1 : 0;
+    }
+    case 'subscribe-one': {
+      const id = (args[0] ?? '').trim();
+      if (!/^UC[A-Za-z0-9_-]{22}$/.test(id)) throw new Error('subscribe-one needs a channel ID (UC…)');
+      const r = await withBrowser((b) => replaySubscribe(b, id, log));
+      out(r);
+      return r.status === 'failed' ? 1 : 0;
+    }
+    case 'library-one': {
+      const host = args.includes('--host');
+      const id = parseVideoId(args.filter((a) => a !== '--host')[0] ?? '');
+      if (!id) throw new Error('library-one needs a video ID');
+      const r = await withBrowser(async (b) => {
+        if (!host) return replayLibraryAdd(b, id, log);
+        const w = await replayWatch(b, id, log, { site: 'music' });
+        if (w.status !== 'done') return w;
+        return { ...(await saveToLibrary(b, log)), watch: w.status };
+      });
       out(r);
       return r.status === 'failed' ? 1 : 0;
     }
