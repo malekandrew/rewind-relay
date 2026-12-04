@@ -27,7 +27,8 @@ This document covers *how* the tool is structured and built, and what the dashbo
   `src/server/notify.ts`), "Skip this one" and YouTube Music items replayed on
   `music.youtube.com` (§6.2) are in; Shorts and live streams work. The
   several-hour acceptance run (2026-12-03) finished with 0 failures (`docs/M3.md` §8). Next: M4,
-  the real run. What M2 added, to build on:
+  the real run. **Planned after that: M5** (subscriptions and YouTube Music library on the same
+  timeline): **§12** has the design and the Takeout files needed. What M2 added, to build on:
   - `src/main.ts` + `src/server/service.ts`: the service owns the one runner (start / pause /
     resume on boot), sharing the run lock (`src/engine/lock.ts`) with `rr run`. Runner progress
     reaches the UI through `RunOptions.onUpdate` → SSE `/api/stream`.
@@ -424,6 +425,7 @@ google-chrome --user-data-dir=/data/profiles/<job> --remote-debugging-port=9222
 | **M2** ✅ | Dashboard: jobs, upload, preview, browser setup, run view, entries, settings, auth, SSE | The whole flow works from a phone, with no CLI needed. README has real screenshots. |
 | **M3** ✅ | Hardening: guards, circuit breaker, spot checks, pacing, notifications, Music, posts, live streams, Shorts | A several-hour run on the test account with no babysitting. Forced failures (sign-out, history paused) pause the job correctly. |
 | **M4** | Deploy to a home server | It survives a host reboot and resumes on its own. Then: the real migration, after any channel move. |
+| **M5** | Subscriptions + YouTube Music library on the same timeline; Takeout guide step and file-aware rules (§12) | Imported, placed and replayed in order on the test account; a forced rate limit pauses correctly; rules without their file are dimmed with a note. |
 
 ## 9a. Test account
 
@@ -449,3 +451,165 @@ Dashboard design: approved v3 "Studio feel", specified in §7a.
 - Chrome profiles hold a live Google session. The dashboard and noVNC are password-protected
   and reachable only over the LAN or a VPN.
 - Test fixtures are synthetic.
+
+---
+
+## 12. Phase 2: subscriptions and YouTube Music library on the same timeline (M5)
+
+**Goal:** besides the watch and search history, the target account subscribes to the old
+account's channels and saves its YouTube Music library songs, **interleaved with the history in
+a plausible order** (e.g. "watched a few videos from X, then subscribed"). Recommendations learn
+from sequence, so these actions go into the same `seq` timeline as watches and searches, not
+into a batch at the end.
+
+**Scope rule:** only what Google Takeout exports is replayed. Anything Takeout doesn't contain is
+left out (see 12.5), with no extra sources (no YouTube Data API, no reading the old account).
+
+### 12.1 Takeout files (YouTube and YouTube Music)
+
+| Takeout item | File | Use | Dates? |
+|---|---|---|---|
+| history | `history/watch-history.json`, `search-history.json` | already imported (M1) | yes |
+| subscriptions | `subscriptions/subscriptions.csv`: Channel Id, Channel Url, Channel Title | **subscribe** | no |
+| music library | `music (library and uploads)/music library songs.csv`: Video ID, Song Title, Album Title, Artist Name 1…25 | **YouTube Music "Save to library"** | no |
+
+**Not needed:** `channel/channel.csv` and the other `channel_*.csv` files (the old account's own
+channel settings and branding), comments, live chats, posts, videos, recordings (publishing
+content, not watching it), and music **uploads** (your own audio files; only the library list is
+read).
+
+**What the YouTube Music library is:** songs (and albums/artists) you pressed "Save to library"
+on in YouTube Music. Not file uploads.
+
+### 12.2 New entry kinds
+
+| kind | key | Action on the target account | Done when (evidence) |
+|---|---|---|---|
+| `subscribe` | channel ID | channel page → Subscribe (bell left as default) | button shows Subscribed after reload |
+| `library_add` | video ID | YouTube Music → "Save to library" for the song | shown as saved after reload |
+
+Both are idempotent: already subscribed / saved → `done` with `evidence.already = true`. Nothing
+is ever removed.
+
+Data model: `entries.kind` gets the two values; `entries.target` holds the channel ID for
+`subscribe`; `entries.time_basis = exact | inferred` (all inferred for now, shown in the
+dashboard); `entries.host_id` (see piggyback); `imports.kind` gains
+`subscriptions | music_library`.
+
+### 12.3 Placing undated actions on the timeline
+
+Neither file has dates, so each action gets an **inferred** `source_time`, then the existing
+planner sorts everything by it (§5 step 3).
+
+- **Subscribe:** right after the replayed watch of that channel's Nth video
+  (`subscribeAfterWatches`, default 1 = the first). Channel IDs come from the history's
+  `subtitles[0].url` (most watches carry one). Channels never watched go at the very start
+  (subscribed before the history begins).
+- **Library add:** right after the first listen to that song (library songs almost always appear
+  in the history); never played → at the start. Trim the Video ID column: real exports can carry
+  a stray leading space.
+
+**Piggyback.** Opening a video again on the target account replaces its history bar (M3 §2).
+A `library_add` placed right after the song's own replay runs **inside that watch item** on the
+YouTube Music page that's already open, after the final report and before leaving
+(`entries.host_id` → the watch; own status and evidence). If the song's replay was on `www`
+(`musicSite = www`) or is not in the plan, it is a standalone item that saves the song **without
+playing it** (e.g. from its menu on the album or search page; decide in the spike).
+
+### 12.4 Rules, pacing, dashboard
+
+- **What to replay:** checkboxes for Subscriptions and YouTube Music library; counts in the preview.
+- **Placement:** `subscribeAfterWatches` (number), "Put subscriptions and library saves at the start
+  instead" (checkbox).
+- **Pacing (every value adjustable; default = as fast as YouTube tolerates):** `actionDelaySec`,
+  `subscribesPerHour`, `librarySavesPerHour` (0 = no limit). A refusal (limit message, toast, or
+  the button reverting) **pauses with a reason** like any other guard; the cap can be lowered
+  mid-run.
+- **Upload:** the dashboard accepts the two CSVs (and later a Takeout `.zip`); see 12.5.
+- **Estimate:** subscribe ~5 s, library save ~2 s piggybacked / ~5 s standalone.
+- Entries list, Now replaying, Skip this one, notifications: the new kinds work like the others.
+
+### 12.5 New-migration flow: Takeout guide, then rules that follow the files
+
+**Stepper becomes Export → Import → Rules → Account** (§7a; same look as the other steps).
+
+**Step 1, Export (guide).** Explains how to get the files *before* asking for them, so the user
+can decide what to export:
+
+1. Open Google Takeout signed in to the **old** account → "Deselect all" → tick **YouTube and
+   YouTube Music** only.
+2. "All YouTube data included": a table of each Takeout option, what it contains, and what Rewind
+   Relay does with it, so the user can relate and choose:
+
+   | Takeout option | Contains | In Rewind Relay | Pick it? |
+   |---|---|---|---|
+   | history | every video watched (YouTube and YouTube Music) and every search, with dates | watch + search replay (the core) | **yes** |
+   | subscriptions | the channels you're subscribed to (no dates) | subscribe, placed after your first watch of each channel | recommended |
+   | music (library and uploads) | songs saved to your YouTube Music library (+ your uploaded audio files) | "Save to library", placed after each song's first play; uploads ignored | if you use YouTube Music |
+   | channel, comments, live chats, posts, videos, recordings, playlists, … | your own channel and content you published | not used | no (makes the export bigger) |
+
+   Plus "Not included" in one line each (likes, playlists, dates; from 12.6), so nobody exports
+   expecting them.
+3. "Multiple formats": history as **JSON** (the default is HTML, which isn't supported); the
+   CSVs stay CSV.
+4. Create export → wait for Google's email → download, unzip. Which files to look for, with
+   their paths inside the zip.
+
+"I already have my files" skips straight to Import. The guide is also reachable from the Import
+step ("How do I get these?"), and can be collapsed once read (remembered per browser).
+
+**Step 2, Import.** Drop zone accepts any of the known files (later the whole zip). Each
+uploaded file is **recognised by its content** (JSON history items, CSV headers), not only by its
+name, and listed with what it contributes (e.g. "N channels", "N library songs"). A checklist shows
+every supported file as **uploaded** or **not uploaded (optional)**. Only watch history *or*
+search history is required to continue. Files can be added later from the migration's Rules
+page (re-plans items not yet done, like any rule change).
+
+**Step 3, Rules adapt to the files.** Each rule declares which import it needs
+(`requires: ['watch' | 'search' | 'subscriptions' | 'music_library']`). The form reads the
+migration's imports:
+
+- Rule's file present → normal.
+- Rule's file **not uploaded** → the control is **dimmed and disabled**, its value treated as off,
+  with a short line under it: *"Needs `subscriptions.csv` (Takeout → subscriptions). Not uploaded:
+  [Add file]"*. The link opens the Import step / file picker; once uploaded, the rule lights up
+  with its default.
+- The plan preview lists only kinds that have data; "not replayed" can show "subscriptions: no
+  file".
+- Dependent options follow their parent: e.g. `subscribeAfterWatches` needs both subscriptions and
+  watch history (without watch history it says "placed at the start: no watch history to place
+  them by"); YouTube Music options (music site, songs in full) need watch history with YouTube
+  Music items; search options need search history.
+
+Server side, the same `requires` map is enforced: the planner ignores a rule whose import is
+missing, so the API can't enable an action with no data.
+
+### 12.6 Not included: not in Takeout (as of 2026-12)
+
+Checked against a real export; revisit if Google adds them.
+
+| Wanted | Why it's left out |
+|---|---|
+| **Likes** (videos and songs) | Takeout has no liked-videos list, and the history has no "Liked" events. |
+| **Dates of subscriptions and library saves** | Not in the CSVs; placement is inferred (12.3). |
+| **Playlists, Watch later** | Not in the export this plan is based on. If a user's export has a `playlists/` folder, supporting it is a later milestone. |
+| **Saved albums, followed artists (YouTube Music)** | Only the songs file is exported; followed artists usually show up as channel subscriptions anyway. |
+| Dislikes, "Not interested", notification bell choices | Not exported. |
+
+### 12.7 Milestone M5
+
+1. **Spike** (test account): subscribe click + evidence; YouTube Music "Save to library" on the open
+   watch page and without playing the song; what YouTube says when subscribing too fast.
+2. Importers for both CSVs (synthetic fixtures), new kinds, migration.
+3. Placement (12.3) with `time_basis` and `host_id` piggyback in the planner.
+4. Handlers `subscribe` and `library_add` (+ piggyback in the watch handler), guards.
+5. Rules, pacing caps, preview, estimate, entries list.
+6. New-migration flow (12.5): Export guide step, content-recognised uploads with the file
+   checklist, rules dimmed with "not uploaded" notes, server-side `requires`. Follow §7a; mock the
+   Export step first (synthetic data), then build.
+7. Live test on the test account (including a migration with only watch history: the new rules
+   show as dimmed): a slice of history with its channels' subscriptions and library
+   songs; check order and that every action stuck; a forced rate-limit pause.
+
+Best result: finish M5 before the real migration and run everything as one job. On an account
+that already has the history, the actions can still run on their own (placed at the start).

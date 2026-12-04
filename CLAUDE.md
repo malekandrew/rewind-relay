@@ -13,7 +13,7 @@ M0 (browser spike) passed on the test account (2026-12-02): **go**. Results and 
 watch recipe are in `docs/M0.md`. M1 (core engine) passed 2026-12-02: `docs/M1.md` (incl. the
 history-bar fix and speed-ups). M2 (dashboard) built and live-tested 2026-12-02: `docs/M2.md`
 (phone tap-through and fresh-profile sign-in still to check by hand). **M3 (hardening) done** 2026-12-03: `docs/M3.md`.
-Next: M4 (real run on the home server); start from PLAN §0. Private environment notes: `docs/private/NOTES.md`. Repo is public under MIT: never commit Takeout data.
+Next: M4 (real run on the home server); start from PLAN §0. After that: M5 (subscriptions and YouTube Music library on the same timeline), designed in PLAN §12. Private environment notes: `docs/private/NOTES.md`. Repo is public under MIT: never commit Takeout data.
 
 ## Public-repo rules
 
