@@ -17,13 +17,17 @@ const FEEDBACK_API = '/youtubei/v1/feedback';
 export const NO_LIBRARY_OPTION = 'no “Save to library” for it on YouTube Music';
 
 async function openMenu(b: BrowserDriver): Promise<P.LibraryItem | null> {
-  const btn = await waitFor('YouTube Music ⋮ menu', () => b.evaluate<{ x: number; y: number } | null>(P.YTM_MENU_BUTTON), 10_000, 200);
-  await b.clickAt(btn.x, btn.y);
-  // The popup fills in a moment after it opens.
-  for (let i = 0; i < 25; i++) {
-    await sleep(100);
-    const item = await b.evaluate<P.LibraryItem | null>(P.YTM_LIBRARY_ITEM);
-    if (item) return item;
+  // The menu can open before its items are filled in, or empty: close it and try again.
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const btn = await waitFor('YouTube Music ⋮ menu', () => b.evaluate<{ x: number; y: number } | null>(P.YTM_MENU_BUTTON), 10_000, 200);
+    await b.clickAt(btn.x, btn.y);
+    for (let i = 0; i < 20; i++) {
+      await sleep(100);
+      const item = await b.evaluate<P.LibraryItem | null>(P.YTM_LIBRARY_ITEM);
+      if (item) return item;
+    }
+    await closeMenu(b);
+    await sleep(700 * attempt);
   }
   return null;
 }

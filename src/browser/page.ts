@@ -343,8 +343,11 @@ export const NOTICES = `(() => [...document.querySelectorAll(
 )].filter((t) => { const r = t.getBoundingClientRect(); return r.width > 0 && r.height > 0; })
   .map((t) => t.innerText.trim().replace(/\\s+/g, ' ')).filter(Boolean).slice(0, 4))()`;
 
-/** YouTube Music: centre of the player bar's ⋮ (action menu) button. */
+/** YouTube Music: centre of the player bar's ⋮ (action menu) button, once the bar has the song's
+ *  menu data (the button shows up before it; a click then opens an empty menu: M5 live test). */
 export const YTM_MENU_BUTTON = `(() => {
+  const m = document.querySelector('ytmusic-player-bar ytmusic-menu-renderer');
+  if (!m || !m.data) return null;
   const b = [...document.querySelectorAll('ytmusic-player-bar ytmusic-menu-renderer yt-button-shape button, ytmusic-player-bar ytmusic-menu-renderer button')]
     .find((x) => { const r = x.getBoundingClientRect(); return r.width > 0 && r.height > 0; });
   if (!b) return null;

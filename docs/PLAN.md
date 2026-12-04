@@ -26,9 +26,13 @@ This document covers *how* the tool is structured and built, and what the dashbo
   paused mid-run) pause correctly and lose nothing. Webhook notifications (System page,
   `src/server/notify.ts`), "Skip this one" and YouTube Music items replayed on
   `music.youtube.com` (§6.2) are in; Shorts and live streams work. The
-  several-hour acceptance run (2026-12-03) finished with 0 failures (`docs/M3.md` §8). Next: M4,
-  the real run. **Planned after that: M5** (subscriptions and YouTube Music library on the same
-  timeline): **§12** has the design and the Takeout files needed. What M2 added, to build on:
+  several-hour acceptance run (2026-12-03) finished with 0 failures (`docs/M3.md` §8).
+- **M5 done** (`docs/M5.md`, design §12): subscriptions and YouTube Music library saves imported
+  from Takeout CSVs, placed on the history timeline (`placeActions` in `src/planner/plan.ts`),
+  replayed by `src/engine/handlers/subscribe.ts` / `library.ts` (saves ride inside the song's
+  YouTube Music replay when they can). New-migration flow is Export → Import → Rules → Account;
+  rules whose file is missing are dimmed (`RULE_REQUIRES`). **M4** (the real run) is under way.
+  What M2 added, to build on:
   - `src/main.ts` + `src/server/service.ts`: the service owns the one runner (start / pause /
     resume on boot), sharing the run lock (`src/engine/lock.ts`) with `rr run`. Runner progress
     reaches the UI through `RunOptions.onUpdate` → SSE `/api/stream`.
@@ -425,7 +429,7 @@ google-chrome --user-data-dir=/data/profiles/<job> --remote-debugging-port=9222
 | **M2** ✅ | Dashboard: jobs, upload, preview, browser setup, run view, entries, settings, auth, SSE | The whole flow works from a phone, with no CLI needed. README has real screenshots. |
 | **M3** ✅ | Hardening: guards, circuit breaker, spot checks, pacing, notifications, Music, posts, live streams, Shorts | A several-hour run on the test account with no babysitting. Forced failures (sign-out, history paused) pause the job correctly. |
 | **M4** | Deploy to a home server | It survives a host reboot and resumes on its own. Then: the real migration, after any channel move. |
-| **M5** | Subscriptions + YouTube Music library on the same timeline; Takeout guide step and file-aware rules (§12) | Imported, placed and replayed in order on the test account; a forced rate limit pauses correctly; rules without their file are dimmed with a note. |
+| **M5** ✅ | Subscriptions + YouTube Music library on the same timeline; Takeout guide step and file-aware rules (§12) | Imported, placed and replayed in order on the test account; a forced rate limit pauses correctly; rules without their file are dimmed with a note. |
 
 ## 9a. Test account
 
