@@ -7,6 +7,7 @@ import {
   parseVideoId,
   searchUrl,
   watchRegistered,
+  finalAtEnd,
 } from '../src/engine/evidence.js';
 import { unplayableReason } from '../src/engine/handlers/watch.js';
 
@@ -96,4 +97,20 @@ describe('unplayableReason', () => {
     ['UNPLAYABLE', 'Join this channel to get access to members-only content', 'members-only'],
     ['UNPLAYABLE', 'The uploader has not made this video available in your country', 'region-blocked'],
   ])('%s / %s → %s', (s, r, want) => expect(unplayableReason(s, r)).toBe(want));
+});
+
+describe('final report at the end', () => {
+  const ev = (cmt: number, len: number) => ({
+    videoId: 'padded00001',
+    playback: [],
+    watchtime: [{ kind: 'watchtime', docid: 'padded00001', status: 204, ok: true, params: { cmt: String(cmt), len: String(len), final: '1' } }],
+    otherDocids: [],
+  }) as unknown as Parameters<typeof finalAtEnd>[0];
+
+  it('a stream longer than the video: the real end counts (len 214.667, real end 181.721)', () => {
+    expect(finalAtEnd(ev(181.623, 214.667))).toBe(false);
+    expect(finalAtEnd(ev(181.623, 214.667), 181.721)).toBe(true);
+    expect(finalAtEnd(ev(170, 214.667), 181.721)).toBe(false);
+    expect(finalAtEnd(ev(99.5, 100), 120)).toBe(true); // a longer "real end" never raises the bar
+  });
 });

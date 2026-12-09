@@ -250,6 +250,25 @@ unavailable") replay on `www` instead. YouTube Music plays don't appear on `/fee
 spot checks leave them out. A seek that stalls (no progress for 2.5 s) is retried a little
 earlier, on both sites.
 
+**Shorts** (since 2026-12-09): YouTube redirects `/watch?v=<a Short>` to `/shorts/<id>` (every
+URL variant tried), which plays in `#shorts-player` while `#movie_player` stays empty. The page
+helpers use whichever player the page has. A Short **loops** (no `ended`; the player keeps
+`loop` on), so after the seek a small in-page timer pauses it at its last moment; then the
+logo exit sends `final=1` at the end as usual. In history, Shorts sit in a Shorts shelf
+(`shortsLockupViewModel`, no progress bar). On other accounts `/feed/history` has filter chips
+(All / Videos / Shorts / …): "All" leaves Shorts out, and the Shorts filter shows only a few per
+day (6 of 19 played), though My Activity lists them all. So **spot checks leave Shorts out**
+(evidence `short: true`), like YouTube Music plays; the per-item evidence still covers them.
+
+**Where a video ends** (2026-12-09): some videos' `<video>` runs on past the real end (1299.4 s
+for a 1220 s video; the reports' `len` is the longer one too). Seeking into that tail ends the
+player at once, and playing up to the real end leaves it buffering for good. The real end is the
+player's `getProgressState().seekableEnd`: the seek aims there, being at it with no progress for
+1 s counts as ended, and the final report counts when `cmt` reaches it (history shows 100%).
+**A seek that stalls for good:** re-seek 5 s earlier, twice; if it's still stuck, or the player
+resets itself (length gone, back at 0), reload the page once and seek 15 s before the end (a
+seek to −3 s stalled every time on one video, −12 s played out). Still stuck → failed.
+
 ### 6.3 Search and post handlers
 
 - **Search:** `Page.navigate` → `/results?search_query=<urlencoded>`. Wait until the results show

@@ -66,11 +66,14 @@ export function collectWatchEvidence(videoId: string, records: NetRecord[]): Wat
 }
 
 /** A `final=1` watchtime ping sent with the player at the end of the video. */
-export function finalAtEnd(ev: WatchEvidence): boolean {
+export function finalAtEnd(ev: WatchEvidence, realEnd?: number): boolean {
   return ev.watchtime.some((h) => {
     if (!h.ok || h.params?.final !== '1') return false;
     const cmt = Number(h.params.cmt);
-    const len = Number(h.params.len);
+    let len = Number(h.params.len);
+    // Some videos' stream runs on past their real end, and the reports carry that longer
+    // length (len 214.667 for a 182 s video, 2026-12-09); stopping at the real end gives a full bar.
+    if (realEnd !== undefined && realEnd > 0 && realEnd < len) len = realEnd;
     return Number.isFinite(cmt) && Number.isFinite(len) && len > 0 && cmt >= len - 1.5;
   });
 }
@@ -81,14 +84,14 @@ export function finalAtEnd(ev: WatchEvidence): boolean {
  * final report the history shows only a ~10% bar (2026-12-02: 0 of ~50 idle replays had it;
  * 5 of 5 with mouse activity + leaving via the logo had it, all with full bars).
  */
-export function watchRegistered(ev: WatchEvidence): { ok: boolean; why: string } {
+export function watchRegistered(ev: WatchEvidence, realEnd?: number): { ok: boolean; why: string } {
   const pb = ev.playback.some((h) => h.ok);
   const wt = ev.watchtime.some((h) => h.ok);
   if (!pb || !wt) {
     const missing = [!pb && 'playback', !wt && 'watchtime'].filter(Boolean).join(' + ');
     return { ok: false, why: `no accepted ${missing} ping for ${ev.videoId}` };
   }
-  if (!finalAtEnd(ev)) return { ok: false, why: 'no final report at the end (history bar would be partial)' };
+  if (!finalAtEnd(ev, realEnd)) return { ok: false, why: 'no final report at the end (history bar would be partial)' };
   return { ok: true, why: 'playback + watchtime + final report at the end' };
 }
 

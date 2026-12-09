@@ -331,6 +331,9 @@ export function unverifiedVideos(db: Db, jobId: number, sinceIso: string | null,
        WHERE job_id = ? AND kind = 'watch' AND status = 'done' AND video_id IS NOT NULL
          -- Replayed on YouTube Music: listed in its own history, not on /feed/history.
          AND COALESCE(json_extract(evidence_json, '$.site'), 'www') <> 'music'
+         -- Shorts: /feed/history lists only a few of them (behind its Shorts filter on some
+         -- accounts), though My Activity has them all (2026-12-09).
+         AND COALESCE(json_extract(evidence_json, '$.short'), 0) = 0
          AND (? IS NULL OR finished_at >= ?) AND (? IS NULL OR finished_at < ?)
        ORDER BY finished_at DESC, id DESC LIMIT ?`,
     )

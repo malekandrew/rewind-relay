@@ -18,6 +18,14 @@ interface FakeOpts {
   /** YouTube Music plays (and reports) another ID for the song; `inResponse` = its player
    *  response says so too. */
   swapTo?: { id: string; inResponse: boolean };
+  /** A Short: YouTube opens it on /shorts/<id>, where it loops instead of ending. */
+  short?: boolean;
+  /** The real end comes before the <video>'s duration; there the player buffers for good
+   *  instead of ending (the fake reports the real end, as VIDEO_STATE does). */
+  sticksAtEnd?: boolean;
+  /** Every seek on the first page load stalls, then the player resets; after a reload a seek
+   *  at least this far from the end plays through. */
+  stallUntilReloadLead?: number;
 }
 
 /** A player whose clock runs 20× real time. Sends YouTube's reporting requests like the real one. */
@@ -34,14 +42,23 @@ function fakePlayer(o: FakeOpts) {
   let seeks = 0;
   let last = Date.now();
   let id = '';
+  let pauseAtEnd = false;
+  let loads = 0;
+  let reset = false;
   const tick = () => {
     const now = Date.now();
     if (playing && !stalled && !ended) t += ((now - last) / 1000) * SPEED;
     last = now;
-    if (t >= dur) {
+    if (o.short && t >= dur - 0.25) {
+      if (pauseAtEnd) [t, playing, pauseAtEnd] = [dur - 0.1, false, false];
+      else if (t >= dur) t -= dur; // loops: back to the start, no `ended`
+    } else if (t >= dur) {
       t = dur;
-      ended = true;
-      playing = false;
+      if (o.sticksAtEnd) stalled = true; // buffering at the real end, never `ended`
+      else {
+        ended = true;
+        playing = false;
+      }
     }
   };
   const ping = (path: string, q: Record<string, string | number>) => {
@@ -58,6 +75,9 @@ function fakePlayer(o: FakeOpts) {
         host = u.hostname.split('.')[0]!;
         id = u.searchParams.get('v')!;
         if (o.swapTo) id = o.swapTo.id;
+        loads++;
+        reset = stalled = false;
+        seeks = 0;
         t = 0;
         dur = o.len;
         ended = false;
@@ -72,6 +92,12 @@ function fakePlayer(o: FakeOpts) {
       if (expr === P.CHALLENGE) return r(null);
       if (expr === P.IDENTITY) return r({ loggedIn: true, datasyncId: 'a', delegatedSessionId: null, sessionIndex: 0, avatarAlt: null });
       if (expr === P.PLAYER_READY) return r(true);
+      if (expr.includes("location.pathname.startsWith('/shorts/')") && !expr.includes('querySelector')) return r(!!o.short);
+      if (expr === P.PAUSE_AT_END) {
+        calls.push('pause at end');
+        pauseAtEnd = true;
+        return r(true);
+      }
       if (expr === P.PLAYABILITY)
         return r({ videoId: o.swapTo && !o.swapTo.inResponse ? new URL(calls[0]!.slice(9)).searchParams.get('v') : id, status: o.status ?? 'OK', reason: o.status === 'UNPLAYABLE' ? 'Video unavailable' : null, isLive: false, lengthSeconds: Math.round(o.len), category: 'Music' });
       if (expr === P.AUTOPLAY_OFF || expr === P.AUTOMIX_OFF) {
@@ -81,15 +107,21 @@ function fakePlayer(o: FakeOpts) {
       if (expr === P.AD_STATE) return r({ showing: false, skip: null });
       if (expr === P.PLAYER_RECT) return r({ x: 0, y: 0, w: 640, h: 360 });
       if (expr === P.VIDEO_STATE)
-        return r({ present: true, duration: dur, currentTime: t, paused: !playing, ended, playerState: ended ? 0 : stalled ? 3 : 1, adShowing: false });
-      if (expr.includes('v.currentTime = Math.max(0, v.duration -')) {
-        const lead = Number(/v\.duration - ([\d.]+)/.exec(expr)![1]);
+        return r(
+          reset
+            ? { present: true, duration: null, currentTime: 0, paused: true, ended: false, playerState: 3, adShowing: false }
+            : { present: true, duration: dur, currentTime: t, paused: !playing, ended, playerState: ended ? 0 : stalled ? 3 : 1, adShowing: false },
+        );
+      if (expr.includes('v.currentTime = Math.max(0, end -')) {
+        const lead = Number(/end - ([\d.]+)\)/.exec(expr)![1]);
         seeks++;
         calls.push(`seek -${lead}`);
+        if (reset) return r('no length to seek in (the player is reloading?)');
         if (o.realLen) dur = o.realLen; // the stream loads: the exact length
         t = Math.max(0, dur - lead);
         playing = true;
-        stalled = !!o.stallFirstSeek && seeks === 1;
+        stalled = (!!o.stallFirstSeek && seeks === 1) || (o.stallUntilReloadLead !== undefined && (loads === 1 || lead < o.stallUntilReloadLead));
+        if (o.stallUntilReloadLead !== undefined && loads === 1 && seeks === 2) reset = true; // the player gives up
         ping('/api/stats/watchtime', { cmt: t, len: dur, state: 'playing' });
         return r('ok');
       }
@@ -107,7 +139,7 @@ function fakePlayer(o: FakeOpts) {
     },
     async clickAt(x, y) {
       calls.push(`click ${x},${y}`);
-      if (x === 10 && y === 10) ping('/api/stats/watchtime', { cmt: dur, len: dur, final: 1, state: 'paused' }); // the logo
+      if (x === 10 && y === 10) ping('/api/stats/watchtime', { cmt: o.short || o.sticksAtEnd ? t : dur, len: dur, final: 1, state: 'paused' }); // the logo
     },
     async mouseMove() {},
     onRequestDone(cb) {
@@ -182,5 +214,38 @@ describe('watch handler (fake player)', () => {
     expect(calls).toContain('autoplay off');
     expect(calls).toContain('click 10,10');
     expect(calls).not.toContain('stopVideo');
+  });
+
+  it('a video that buffers for good at its real end (instead of ending) counts as ended there', async () => {
+    const { d } = fakePlayer({ len: 120, sticksAtEnd: true });
+    const r = await replayWatch(d, 'padded00001', () => {}, { ...fast, leadSec: 3, endTimeoutMs: 5_000, adTimeoutMs: 0 });
+    expect(r).toMatchObject({ status: 'done', reason: 'playback + watchtime + final report at the end' });
+  });
+
+  it('a seek that keeps stalling (and the player resets) gets one reload, seeking further back', async () => {
+    const { d, calls } = fakePlayer({ len: 192, stallUntilReloadLead: 12 });
+    const log: string[] = [];
+    const r = await replayWatch(d, 'stall000001', (m) => log.push(m), { ...fast, leadSec: 3, endTimeoutMs: 20_000, adTimeoutMs: 0 });
+    expect(r.status).toBe('done');
+    expect(calls.filter((c) => c.startsWith('navigate'))).toHaveLength(2);
+    expect(calls.filter((c) => c.startsWith('seek')).at(-1)).toBe('seek -15');
+    expect(log.some((m) => /reloading the page and seeking further back/.test(m))).toBe(true);
+  }, 30_000);
+
+  it('a seek that stalls on the fresh page too fails (no endless retries)', async () => {
+    const { d, calls } = fakePlayer({ len: 192, stallUntilReloadLead: 100 });
+    const r = await replayWatch(d, 'stall000002', () => {}, { ...fast, leadSec: 3, endTimeoutMs: 20_000, adTimeoutMs: 0 });
+    expect(r.status).toBe('failed');
+    expect(calls.filter((c) => c.startsWith('navigate'))).toHaveLength(2);
+  }, 30_000);
+
+  it('a Short (opened on /shorts/, loops instead of ending) is paused at its end, then left via the logo', async () => {
+    const { d, calls } = fakePlayer({ len: 30, short: true });
+    const log: string[] = [];
+    const r = await replayWatch(d, 'short000001', (m) => log.push(m), { ...fast, leadSec: 3, endTimeoutMs: 5_000, adTimeoutMs: 0 });
+    expect(r).toMatchObject({ status: 'done', reason: 'playback + watchtime + final report at the end', evidence: { short: true } });
+    expect(calls).toContain('pause at end');
+    expect(calls).toContain('click 10,10');
+    expect(log.some((m) => m.startsWith('opened as a Short'))).toBe(true);
   });
 });

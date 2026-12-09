@@ -138,6 +138,15 @@ describe('spot check', () => {
     expect(r).toMatchObject({ checked: 7, requeued: 0, pause: null, level: 'info' });
   });
 
+  it('leaves out Shorts (/feed/history lists only a few of them)', () => {
+    const { db, jobId, s } = setup(10);
+    finish(db, jobId, 10);
+    db.prepare(`UPDATE entries SET evidence_json = '{"site":"www","short":true}' WHERE job_id = ? AND video_id IN (?, ?, ?, ?, ?, ?)`).run(jobId, VID(1), VID(2), VID(3), VID(4), VID(5), VID(6));
+    const done = videoIds(db, jobId, 'done').filter((v) => ![VID(1), VID(2), VID(3), VID(4), VID(5), VID(6)].includes(v));
+    const r = applySpotCheck(db, mustGetJob(db, jobId), page(done), s, NOW);
+    expect(r).toMatchObject({ checked: 4, requeued: 0, pause: null, level: 'info' });
+  });
+
   it('respects the sample size and full-bar settings', () => {
     const { db, jobId, s } = setup(10, { spotCheckSize: 3, fullBarPct: 50 });
     finish(db, jobId, 10);

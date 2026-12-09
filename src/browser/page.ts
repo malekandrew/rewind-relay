@@ -25,8 +25,28 @@ export const IDENTITY = `(() => {
   };
 })()`;
 
+/** The player of the current page, as a page-script expression. Shorts play in their own
+ *  #shorts-player: since 2026-12-09 YouTube redirects /watch?v=<a Short> to /shorts/<id>, where
+ *  #movie_player stays empty. */
+export const ACTIVE_PLAYER = `(location.pathname.startsWith('/shorts/') ? document.querySelector('#shorts-player') : document.querySelector('#movie_player'))`;
+/** Page-script function: where the video really ends. Some videos' <video> runs on past it
+ *  (2026-12-09: 1299.4 s for a 1220 s video): seeking into that tail ends the player at once,
+ *  and playing up to the real end leaves it buffering for good. The player's seekableEnd is
+ *  the real end. null when the length isn't known yet; -1 for a live stream. */
+const REAL_END_FN = `((p, v) => {
+  const d = v ? v.duration : NaN;
+  if (d === Infinity) return -1;
+  if (!Number.isFinite(d)) return null;
+  let e = null;
+  try { const ps = p && p.getProgressState && p.getProgressState(); e = ps && ps.seekableEnd; } catch (err) {}
+  return Number.isFinite(e) && e >= 1 && e < d ? e : d;
+})`;
+
+/** The active player's <video>, as a page-script expression. */
+export const ACTIVE_VIDEO = `${ACTIVE_PLAYER}.querySelector('video')`;
+
 export const PLAYER_READY = `(() => {
-  const p = document.querySelector('#movie_player');
+  const p = ${ACTIVE_PLAYER};
   return !!(p && typeof p.getPlayerResponse === 'function' && p.getPlayerResponse());
 })()`;
 
@@ -42,7 +62,7 @@ export interface Playability {
 }
 
 export const PLAYABILITY = `(() => {
-  const p = document.querySelector('#movie_player');
+  const p = ${ACTIVE_PLAYER};
   const r = (p && p.getPlayerResponse && p.getPlayerResponse()) || window.ytInitialPlayerResponse || {};
   const ps = r.playabilityStatus || {};
   const vd = r.videoDetails || {};
@@ -85,7 +105,7 @@ export interface AdState {
  * sends a real mouse click at these coordinates instead.
  */
 export const AD_STATE = `(() => {
-  const p = document.querySelector('#movie_player');
+  const p = ${ACTIVE_PLAYER};
   const showing = !!(p && p.classList.contains('ad-showing'));
   let skip = null;
   if (showing) {
@@ -116,7 +136,7 @@ export const LOGO_POS = `(() => {
 
 /** The player's box in viewport CSS pixels, or null. */
 export const PLAYER_RECT = `(() => {
-  const p = document.querySelector('#movie_player');
+  const p = ${ACTIVE_PLAYER};
   if (!p) return null;
   const r = p.getBoundingClientRect();
   return r.width > 0 ? { x: r.left, y: r.top, w: r.width, h: r.height } : null;
@@ -133,12 +153,11 @@ export interface VideoState {
 }
 
 export const VIDEO_STATE = `(() => {
-  const p = document.querySelector('#movie_player');
-  const v = document.querySelector('#movie_player video');
-  const d = v ? v.duration : NaN;
+  const p = ${ACTIVE_PLAYER};
+  const v = p ? p.querySelector('video') : null;
   return {
     present: !!v,
-    duration: Number.isFinite(d) ? d : (d === Infinity ? -1 : null),
+    duration: ${REAL_END_FN}(p, v),
     currentTime: v ? v.currentTime : null,
     paused: v ? v.paused : true,
     ended: v ? v.ended : false,
@@ -183,19 +202,39 @@ export const STOP_VIDEO = `(() => {
   try { p && p.stopVideo && p.stopVideo(); return true; } catch (e) { return false; }
 })()`;
 
-/** Seek to `lead` seconds before the end and play (proven by hand, 2026-12-02 noVNC test). */
+/** Seek to `lead` seconds before the (real) end and play (proven by hand, 2026-12-02 noVNC test). */
 export const seekToEnd = (lead: number) => `(async () => {
-  const v = document.querySelector('#movie_player video');
-  v.currentTime = Math.max(0, v.duration - ${Number(lead)});
+  const p = ${ACTIVE_PLAYER};
+  const v = p && p.querySelector('video');
+  const end = v && ${REAL_END_FN}(p, v);
+  if (!end || end < 0) return 'no length to seek in (the player is reloading?)';
+  v.currentTime = Math.max(0, end - ${Number(lead)});
   try { await v.play(); } catch (e) { return 'play() rejected: ' + e.message; }
   return 'ok';
+})()`;
+
+/** Shorts loop instead of ending. Pause the video at its last moment (checked every 50 ms, in
+ *  the page) so it stops at the end like a video does, and the final report says so. */
+export const PAUSE_AT_END = `(() => {
+  const v = ${ACTIVE_VIDEO};
+  if (!v) return false;
+  clearInterval(window.__rrPauseAtEnd);
+  const t0 = Date.now();
+  window.__rrPauseAtEnd = setInterval(() => {
+    if (Date.now() - t0 > 180000) return clearInterval(window.__rrPauseAtEnd);
+    if (!v.paused && v.duration > 0 && v.currentTime >= v.duration - 0.25) {
+      v.pause();
+      clearInterval(window.__rrPauseAtEnd);
+    }
+  }, 50);
+  return true;
 })()`;
 
 /** Stop the player so YouTube's autoplay can't start (and log) the next video. */
 export const STOP_PLAYER = `(() => {
   const cancel = document.querySelector('.ytp-autonav-endscreen-upnext-cancel-button');
   if (cancel) cancel.click();
-  const p = document.querySelector('#movie_player');
+  const p = ${ACTIVE_PLAYER};
   try { p && p.pauseVideo && p.pauseVideo(); } catch (e) {}
   return true;
 })()`;
@@ -293,6 +332,13 @@ export const HISTORY_PAGE = `(() => {
     let id = null, node = null;
     if (o.lockupViewModel && /VIDEO/.test(o.lockupViewModel.contentType || 'VIDEO')) { id = o.lockupViewModel.contentId; node = o.lockupViewModel; }
     else if (o.videoRenderer) { id = o.videoRenderer.videoId; node = o.videoRenderer; }
+    // Shorts sit in their own shelf, with no progress bar (2026-12-09).
+    else if (o.shortsLockupViewModel) {
+      const sl = o.shortsLockupViewModel;
+      const ep = sl.onTap && sl.onTap.innertubeCommand && sl.onTap.innertubeCommand.reelWatchEndpoint;
+      id = (ep && ep.videoId) || ((sl.entityId || '').match(/([A-Za-z0-9_-]{11})$/) || [])[1] || null;
+      node = sl;
+    }
     if (id && node) {
       if (!seen.has(id)) { seen.add(id); items.push({ videoId: id, pct: pctIn(node) }); }
       return;
