@@ -583,3 +583,15 @@ export function kindReplayedSince(db: Db, jobId: number, kind: string, sinceIso:
     .get(jobId, kind, sinceIso) as { n: number; t: string | null };
   return { n: r.n, oldest: r.t ?? undefined };
 }
+
+/** How much dated history (watches, searches, posts; not import skips) each month holds, oldest
+ *  first: the Import step's period slider draws it. Months in UTC, as 'YYYY-MM'. */
+export function monthlyCounts(db: Db, jobId: number): { month: string; n: number }[] {
+  return db
+    .prepare(
+      `SELECT substr(source_time, 1, 7) month, COUNT(*) n FROM entries
+       WHERE job_id = ? AND kind IN ('watch', 'search', 'post') AND import_skip IS NULL
+       GROUP BY month ORDER BY month`,
+    )
+    .all(jobId) as { month: string; n: number }[];
+}

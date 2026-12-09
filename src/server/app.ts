@@ -25,6 +25,7 @@ import {
   jobStats,
   listImports,
   listJobs,
+  monthlyCounts,
   queryEntries,
   recentEvents,
   retryEntries,
@@ -266,6 +267,8 @@ export async function buildApp(o: AppOptions): Promise<FastifyInstance> {
     service.notify(j.id);
     return { result: r, job: overview(getJob(db, j.id)!) };
   });
+
+  app.get('/api/jobs/:id/months', async (req) => ({ months: monthlyCounts(db, job(req).id) }));
 
   app.delete('/api/jobs/:id/imports/:importId', async (req) => {
     const j = job(req);

@@ -9,7 +9,7 @@ import { fmt, monthYear } from '../format';
 import { Icon } from '../icons';
 import { useToast } from '../lib';
 import { csvKindOf, FILES, filesPresent } from '../takeout';
-import { ExportGuide } from './ExportStep';
+import { PeriodSlider } from './PeriodSlider';
 
 const MB = (n: number) => `${(n / 1048576).toFixed(1)} MB`;
 /** History files inside a Takeout zip (folder and file names vary by language). */
@@ -126,8 +126,6 @@ export function ImportStep({
   /** What's happening right now: file name, stage, and a fraction (null = can't measure). */
   const busy = useProgress();
   const setBusy = setProgress;
-  const [since, setSince] = useState('');
-  const [until, setUntil] = useState('');
   const sizes = store.sizes;
 
   const add = async (files: File[]) => {
@@ -164,8 +162,6 @@ export function ImportStep({
           const of = parts.length > 1 ? `${parts.indexOf(p) + 1} of ${parts.length} files` : files.length > 1 ? `${files.indexOf(file) + 1} of ${files.length} files` : undefined;
           setBusy({ file: p.name, stage: `Uploading ${MB(p.size)}`, frac: 0, of });
           const qs = new URLSearchParams({ filename: p.name });
-          if (since) qs.set('since', new Date(since).toISOString());
-          if (until) qs.set('until', new Date(until).toISOString());
           const r = await uploadWithProgress<{ result: { duplicateFile: boolean; added: number }; job: Overview }>(
             `/api/jobs/${jobId}/imports?${qs}`,
             p.data instanceof Blob ? p.data : new Blob([p.data as BlobPart]),
@@ -201,21 +197,10 @@ export function ImportStep({
   };
 
   const imports = job?.imports ?? [];
-  const [guide, setGuide] = useState(false);
   return (
     <div className="dialog-body">
       <div className="dialog-main">
-        <div className="row" style={{ justifyContent: 'space-between' }}>
-          <h2 style={{ fontSize: 22, lineHeight: '28px' }}>Takeout files</h2>
-          <button type="button" className="linkish small" aria-expanded={guide} onClick={() => setGuide(!guide)}>
-            {guide ? 'Hide the guide' : 'How do I get these?'}
-          </button>
-        </div>
-        {guide && (
-          <div className="note-box" style={{ color: 'inherit', padding: '16px 18px' }}>
-            <ExportGuide compact />
-          </div>
-        )}
+        <h2 style={{ fontSize: 22, lineHeight: '28px' }}>Takeout files</h2>
         <div className="fld" style={{ flex: 'none' }}>
           <label htmlFor="mname">Migration name (required)</label>
           <input id="mname" type="text" maxLength={100} placeholder="Old account → New account" value={name} onChange={(e) => setName(e.target.value)} />
@@ -288,22 +273,7 @@ export function ImportStep({
           {!name.trim() && <span className="xs muted">Name the migration first.</span>}
         </div>
 
-        <details>
-          <summary className="small muted" style={{ cursor: 'pointer' }}>
-            Only import part of your history (for a trial run)
-          </summary>
-          <div className="row" style={{ marginTop: 12 }}>
-            <div className="fld">
-              <label htmlFor="since">From (optional)</label>
-              <input id="since" type="date" value={since} onChange={(e) => setSince(e.target.value)} />
-            </div>
-            <div className="fld">
-              <label htmlFor="until">Until, not including (optional)</label>
-              <input id="until" type="date" value={until} onChange={(e) => setUntil(e.target.value)} />
-            </div>
-          </div>
-          <p className="xs muted">Applies to files you add after setting it.</p>
-        </details>
+        {job && imports.length > 0 && <PeriodSlider job={job} onChanged={onChanged} />}
       </div>
       <Found imports={imports} />
     </div>

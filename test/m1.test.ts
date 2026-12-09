@@ -117,6 +117,17 @@ describe('planner', () => {
     ]);
   });
 
+  it('a chosen period leaves out dated items outside it, and widening it brings them back', () => {
+    const { db, jobId } = setup();
+    const s = mustGetJob(db, jobId).settings;
+    applyPlan(db, jobId, { ...s, rangeFrom: '2024-03-04', rangeUntil: '2024-03-05' });
+    expect(pendingInOrder(db, jobId)).toEqual([`w:${VID(2)}`, 's:lofi beats', `w:${VID(3)}`]);
+    expect(status(db, jobId, `video_id = '${VID(6)}'`)).toEqual([{ status: 'skipped', skip_reason: 'auto:out_of_range' }]);
+    applyPlan(db, jobId, { ...s, rangeFrom: null, rangeUntil: null });
+    expect(pendingInOrder(db, jobId)).toHaveLength(7);
+    expect(Settings.safeParse({ rangeFrom: 'last year' }).success).toBe(false);
+  });
+
   it('toggles re-plan only items not yet done; user skips are sticky', () => {
     const { db, jobId } = setup();
     const id = (where: string) => (db.prepare(`SELECT id FROM entries WHERE job_id = ? AND ${where}`).get(jobId) as { id: number }).id;

@@ -1,5 +1,5 @@
 // Step 1 · Export (PLAN §12.5): how to get the Takeout files, before asking for them, so the user
-// can choose what to export. Also shown from the Import step ("How do I get these?").
+// can choose what to export.
 
 import { Icon } from '../icons';
 import { FILES } from '../takeout';
@@ -41,15 +41,13 @@ const NOT_INCLUDED: [string, string][] = [
   ['Dislikes, “Not interested”, notification bells', 'not exported.'],
 ];
 
-export function ExportGuide({ compact }: { compact?: boolean }) {
+export function ExportGuide() {
   return (
     <div className="col guide" style={{ gap: 18 }}>
-      {!compact && (
-        <div className="col" style={{ gap: 4 }}>
-          <h2 style={{ fontSize: 22, lineHeight: '28px' }}>Get your files from Google Takeout</h2>
-          <span className="muted">Takes a few minutes to set up; Google emails you when the export is ready (minutes to hours).</span>
-        </div>
-      )}
+      <div className="col" style={{ gap: 4 }}>
+        <h2 style={{ fontSize: 22, lineHeight: '28px' }}>Get your files from Google Takeout</h2>
+        <span className="muted">Takes a few minutes to set up; Google emails you when the export is ready (minutes to hours).</span>
+      </div>
       <ol className="guide-steps">
         <li>
           <span className="guide-n">1</span>

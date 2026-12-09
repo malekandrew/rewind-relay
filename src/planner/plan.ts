@@ -28,6 +28,7 @@ export interface PlanChange {
 
 // Subscriptions and library saves sit with the watches they follow.
 const KIND_ORDER: Record<string, number> = { watch: 0, subscribe: 0, library_add: 0, post: 1, search: 2, other: 3 };
+const DATED: ReadonlySet<string> = new Set(['watch', 'search', 'post']);
 const REPLAYS: ReadonlySet<EntryStatus> = new Set(['pending', 'in_progress', 'done', 'failed']);
 
 function recalculable(e: PlanInput): boolean {
@@ -41,9 +42,15 @@ export function plan(entries: PlanInput[], s: Settings): PlanChange[] {
   const target = new Map<number, { status: EntryStatus; skip_reason: string | null }>();
 
   // 1. Toggles.
+  const from = s.rangeFrom ? `${s.rangeFrom}T00:00:00.000Z` : null;
+  const until = s.rangeUntil ? `${s.rangeUntil}T00:00:00.000Z` : null;
   const toggleSkip = (e: PlanInput): string | null => {
     const off = typeOf(e) && !s[TYPE_SETTING[typeOf(e)!]];
-    return off ? `auto:toggle_${typeOf(e)}` : null;
+    if (off) return `auto:toggle_${typeOf(e)}`;
+    // The chosen period applies to dated history only (subscriptions and library saves are
+    // placed among the watches instead).
+    if (DATED.has(e.kind) && ((from && e.source_time < from) || (until && e.source_time >= until))) return 'auto:out_of_range';
+    return null;
   };
 
   // 2. Unique mode: among items that would replay (or already did), keep the newest per key.

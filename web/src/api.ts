@@ -30,6 +30,9 @@ export interface Settings {
   subscribesPerHour: number;
   librarySavesPerHour: number;
   order: 'merged' | 'separate';
+  /** Only this period of history: ISO dates (UTC), until not included; null = no limit. */
+  rangeFrom: string | null;
+  rangeUntil: string | null;
   delayMinSec: number;
   delayMaxSec: number;
   hourlyCap: number;

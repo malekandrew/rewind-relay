@@ -22,6 +22,11 @@ export const Settings = z.object({
   /** Put every subscription and library save at the start instead of placing them. */
   actionsAtStart: z.boolean().default(false),
   order: z.enum(['merged', 'separate']).default('merged'),
+  /** Only replay history from this period (Import step's slider): dated items (watches,
+   *  searches, posts) before rangeFrom or at/after rangeUntil are left out. ISO dates (UTC
+   *  midnight); null = no limit on that side. */
+  rangeFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().default(null),
+  rangeUntil: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().default(null),
 
   // Pacing. Defaults = the "fast" preset. Caps and breakEvery: 0 = no limit.
   delayMinSec: z.number().min(0).default(0),
@@ -86,6 +91,8 @@ export type PacingPreset = keyof typeof PACING_PRESETS;
 
 /** Settings that change which items are replayed (changing them re-plans). */
 export const PLAN_KEYS = [
+  'rangeFrom',
+  'rangeUntil',
   'videos',
   'searches',
   'includeVideos',

@@ -283,3 +283,21 @@ h2 { font-size: 18px; line-height: 24px; }
 .checklist .ck-row + .ck-row { border-top: 1px solid var(--border); }
 .dim { opacity: 0.5; }
 .need { font-size: 12px; color: var(--text-2); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+
+/* Import step: period slider (two range inputs on one track; only their thumbs take the pointer) */
+.period { display: flex; flex-direction: column; gap: 12px; padding: 16px 18px; border: 1px solid var(--border); border-radius: 12px; }
+.period-track-wrap { position: relative; padding: 0 9px; }
+.period-hist { display: flex; align-items: flex-end; gap: 1px; height: 44px; }
+.period-hist span { flex: 1; background: var(--grey-pill); border-radius: 1px 1px 0 0; }
+.period-hist span.in { background: var(--red); }
+.period-track { position: relative; height: 18px; margin: 0 -9px; }
+.period-track::before { content: ''; position: absolute; left: 9px; right: 9px; top: 7px; height: 4px; border-radius: 2px; background: var(--grey-pill); }
+.period-fill { position: absolute; top: 7px; height: 4px; border-radius: 2px; background: var(--red); }
+.period-track input[type=range] { position: absolute; inset: 0; width: 100%; height: 18px; margin: 0; background: none; pointer-events: none; -webkit-appearance: none; appearance: none; }
+.period-track input[type=range]::-webkit-slider-runnable-track { background: none; height: 18px; }
+.period-track input[type=range]::-moz-range-track { background: none; }
+.period-track input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; pointer-events: auto; width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 0; box-shadow: 0 1px 3px rgba(0,0,0,.5); cursor: grab; }
+.period-track input[type=range]::-moz-range-thumb { pointer-events: auto; width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 0; cursor: grab; }
+.period-track input[type=range]:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--blue); outline-offset: 2px; }
+.period-years { position: relative; height: 16px; }
+.period-years span { position: absolute; transform: translateX(-50%); font-size: 11px; color: var(--text-3); font-family: var(--mono); }

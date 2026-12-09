@@ -584,8 +584,8 @@ can decide what to export:
 4. Create export → wait for Google's email → download, unzip. Which files to look for, with
    their paths inside the zip.
 
-"I already have my files" skips straight to Import. The guide is also reachable from the Import
-step ("How do I get these?"), and can be collapsed once read (remembered per browser).
+"I already have my files" skips straight to Import. The guide lives in this step only (the Import
+step's "How do I get these?" link repeated it word for word and was removed, 2026-12-09).
 
 **Step 2, Import.** Drop zone accepts any of the known files (later the whole zip). Each
 uploaded file is **recognised by its content** (JSON history items, CSV headers), not only by its
@@ -593,6 +593,14 @@ name, and listed with what it contributes (e.g. "N channels", "N library songs")
 every supported file as **uploaded** or **not uploaded (optional)**. Only watch history *or*
 search history is required to continue. Files can be added later from the migration's Rules
 page (re-plans items not yet done, like any rule change).
+
+**Period to replay** (2026-12-09): once files are in, a two-handle slider spans every month from
+the oldest item to this month, with the history drawn above it (items per month) and shortcuts
+(Everything, Last 5 / 2 years, Last year, Last 6 / 3 months, Last month). It moves a month at a
+time and saves the job settings `rangeFrom` / `rangeUntil` (ISO dates, until not included); the
+planner skips dated items (watches, searches, posts) outside it as `auto:out_of_range`, so
+widening it again brings them back. Subscriptions and library saves aren't dated and stay. It
+replaces the upload-time "From / Until" fields (the CLI's `import --since/--until` remain).
 
 **Step 3, Rules adapt to the files.** Each rule declares which import it needs
 (`requires: ['watch' | 'search' | 'subscriptions' | 'music_library']`). The form reads the
